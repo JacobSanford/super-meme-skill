@@ -39,7 +39,11 @@ the registry, sidecars or logs. Add its label to `discovery.providers`.
 2. `"$MEME" registry list` prints every template with its description, use cases
    and `avoid` list. The registry is small; read it and reason about fit.
 3. Search online when candidates are weak, the request is unusual, or the user
-   wants something new or obscure. Combine:
+   wants something new or obscure. For requests with several variants, also
+   search online for `discovery.fresh_variants` of them even when the registry
+   matches well, and pick templates absent from the registry. In the Imgflip
+   catalogue, compare `discover imgflip` with `registry list --ids` to find
+   them. Combine:
    - meme names and aliases
    - the comedic concept ("feigned calm", "double take")
    - reaction vocabulary ("reaction image", "side eye", "stare")

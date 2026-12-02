@@ -44,6 +44,7 @@ discovery:
   providers: [registry, imgflip, knowyourmeme, web, browser]
   effort: normal           # low | normal | high
   auto_select: true        # false: present candidates before rendering
+  fresh_variants: 1        # variants that use a template found online and absent from the registry
   imgflip_catalogue_ttl_hours: 168
 
 ranking_weights:           # heuristic aid for Claude's candidate comparison

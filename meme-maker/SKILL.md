@@ -54,7 +54,12 @@ Pass `--session "${CLAUDE_SESSION_ID}"` on every `render`, `regenerate`, `last`,
    See [references/humour-analysis.md](references/humour-analysis.md).
 3. **Find candidates.** Start with `"$MEME" discover search <concept words>` and
    `"$MEME" registry list`. Go online when the local candidates are weak, the
-   request is unusual, or the user asks for something new or obscure. Weigh three
+   request is unusual, or the user asks for something new or obscure. When the
+   request gets more than one variant, also go online for
+   `discovery.fresh_variants` of them (one by default), even when the registry
+   matches well: those variants use templates absent from the registry, so the
+   registry keeps growing. Skip this offline or for a template the user
+   specified, and say so when no fresh template fits. Weigh three
    to eight candidates internally with the `ranking_weights` from the context.
    Details and the provider fallback order: [references/discovery.md](references/discovery.md).
 4. **Get the image.** `"$MEME" fetch --template ID` for registry templates,
@@ -82,8 +87,9 @@ Pass `--session "${CLAUDE_SESSION_ID}"` on every `render`, `regenerate`, `last`,
    three correction passes; within one request pass `--replace PREVIOUS_OUTPUT`
    so corrections leave a single file. If you cannot view images, report that the
    result passed deterministic validation only.
-8. **Record what you learned.** For a newly discovered template, write a registry
-   entry and run `"$MEME" registry add FILE`. After viewing a good result, mark
+8. **Record what you learned.** For every newly discovered template you
+   rendered, write a registry entry and run `"$MEME" registry add FILE`; it gives
+   later files a template slug and lets later searches find it by meaning. After viewing a good result, mark
    its layout with `"$MEME" registry layout ID FILE --status validated`.
    Schema: [references/registry-schema.md](references/registry-schema.md).
 9. **Open the gallery** when `preferences.gallery` calls for it (see Gallery).

@@ -61,17 +61,19 @@ Follow-ups work in plain language: "make the text smaller", "move the caption
 above the image", "same caption, another meme", "change only the bottom caption".
 
 Each request renders four alternatives, each with a different template or
-reading, and opens them on a local gallery page in a new Chrome tab. Click an
-image, or press its number, to copy it to the clipboard; drag it out to get
-a file with its real name. Earlier memes appear below the new ones. `meme.py gallery`
-reopens the page for the session's latest results. Ask for "just one" to get a
-single image. To change the defaults:
+reading. At least one uses a template found online that the registry lacks, and
+that template is added to the registry. The alternatives open on a local gallery
+page in a new Chrome tab. Click an image, or press its number, to copy it to the
+clipboard; drag it out to get a file with its real name. Earlier memes appear
+below the new ones. `meme.py gallery` reopens the page for the session's latest
+results. Ask for "just one" to get a single image. To change the defaults:
 
 ```bash
 meme.py config set preferences.variants 1     # one image per request
 meme.py config set preferences.gallery always # page even for a single image
 meme.py config set viewer.browser default     # system default browser
 meme.py config set viewer.history 0           # no earlier memes on the page
+meme.py config set discovery.fresh_variants 0 # every variant may come from the registry
 ```
 
 Options are spoken, e.g. "offline", "let me pick", "as JPEG", "no metadata",
