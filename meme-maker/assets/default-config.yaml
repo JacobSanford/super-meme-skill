@@ -33,6 +33,7 @@ preferences:               # read by Claude; set only on the user's explicit req
   era: any                 # any | classic | contemporary
   obscurity: balanced      # mainstream | balanced | obscure
   variants: 1
+  gallery: variants        # never | variants (page when several images) | always
 
 discovery:
   providers: [registry, imgflip, knowyourmeme, web, browser]

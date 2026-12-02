@@ -235,3 +235,25 @@ def test_slugs_and_reserved_names(tmp_path):
     fsutil.atomic_write_text(tmp_path / "x.txt", "two")
     assert (tmp_path / "x.txt").read_text() == "two"
     assert [p.name for p in tmp_path.iterdir() if p.suffix == ".tmp"] == []
+
+
+def test_gallery_page_embeds_images_and_escapes_text(cli, image_file, texts, tmp_path, monkeypatch):
+    import webbrowser
+    opened = []
+    monkeypatch.setattr(webbrowser, "open", lambda url: opened.append(url) or True)
+    out = tmp_path / "o"
+    files = [render(cli, image_file(), texts({"top": word}), out, "--session", "g")[1]["output"]
+             for word in ("one", "two")]
+    status, result = cli("gallery", "--session", "g", "--label", "<b>First</b> & co")
+    assert status == 0 and result["images"] == files and result["opened"] is True
+    assert opened == [result["url"]] and result["url"].startswith("file://")
+    page = Path(result["page"]).read_text()
+    assert page.count("data:image/png;base64,") == 4  # img and save link per image
+    assert "&lt;b&gt;First&lt;/b&gt; &amp; co" in page and "<b>First</b>" not in page
+    assert "http://" not in page and "https://" not in page  # nothing loads from the network
+    status, result = cli("gallery", files[0], "--no-open", "--out", tmp_path / "one.html")
+    assert status == 0 and result["opened"] is False and len(opened) == 1
+    bogus = tmp_path / "x.png"
+    bogus.write_text("nope")
+    assert cli("gallery", bogus, "--no-open")[0] == 1
+    assert cli("gallery", "--session", "empty", "--no-open")[1]["error"]["code"] == "no_images"

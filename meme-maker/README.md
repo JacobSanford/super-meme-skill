@@ -60,6 +60,16 @@ Preferred: Generating documentation nobody reads
 Follow-ups work in plain language: "make the text smaller", "move the caption
 above the image", "same caption, another meme", "change only the bottom caption".
 
+Ask for "a page with four variants" and the skill renders four different
+takes and opens a local gallery page. Click an image, or press its number, to
+copy it to the clipboard. `meme.py gallery` reopens the page for the session's
+latest results. To get this for every request:
+
+```bash
+meme.py config set preferences.variants 4
+meme.py config set preferences.gallery always
+```
+
 Options are spoken, e.g. "offline", "let me pick", "as JPEG", "no metadata",
 "save to ~/Desktop". `SKILL.md` maps them to behaviour.
 
@@ -122,6 +132,7 @@ scripts/memelib/
   render.py                geometry, wrapping, fitting, drawing, grid and debug overlays
   validate.py              plan schema, layout checks, output check
   output.py                filenames, sidecars, session history
+  gallery.py               self-contained local page with copy buttons
 assets/                    default settings, seed registry, bundled fonts
 schemas/                   JSON Schemas for plans and registry entries
 references/                detailed instructions Claude loads on demand

@@ -89,7 +89,8 @@ _bootstrap()
 
 import yaml  # noqa: E402
 
-from memelib import ENGINE_VERSION, browser, config, discover, output, plan as planner  # noqa: E402
+from memelib import ENGINE_VERSION, browser, config, discover, gallery, output  # noqa: E402
+from memelib import plan as planner  # noqa: E402
 from memelib import render as rendering  # noqa: E402
 from memelib import validate  # noqa: E402
 from memelib.cache import ImageCache, InvalidImage  # noqa: E402
@@ -334,6 +335,23 @@ def cmd_regenerate(app, args):
 def cmd_last(app, args):
     items = output.history(app.session)[-args.count:]
     return emit({"session": app.session or "default", "history": items})
+
+
+def cmd_gallery(app, args):
+    images = [Path(p) for p in args.images]
+    if not images:
+        recent = output.history(app.session)[-args.last:]
+        images = [Path(item["output"]) for item in recent if Path(item["output"]).is_file()]
+    if not images:
+        raise CliError("no images given and this session has no rendered results", "no_images")
+    page = gallery.build(images, labels=args.label, title=args.title, session=app.session,
+                         out=Path(args.out).expanduser() if args.out else None)
+    opened = False if args.no_open else gallery.open_in_browser(page)
+    result = {"ok": True, "page": str(page), "url": page.resolve().as_uri(),
+              "images": [str(p) for p in images], "opened": opened}
+    if not opened and not args.no_open:
+        result["note"] = "no browser could be started; give the user the page path"
+    return emit(result)
 
 
 def cmd_fetch(app, args):
@@ -590,6 +608,14 @@ def build_parser() -> argparse.ArgumentParser:
     sub.choices["regenerate"].add_argument("sidecar")
     add("last", cmd_last, "recent results of this session").add_argument(
         "--count", type=int, default=3)
+
+    p = add("gallery", cmd_gallery, "open a local page showing results with copy buttons")
+    p.add_argument("images", nargs="*", help="image files; default: this session's latest results")
+    p.add_argument("--last", type=int, default=4, help="how many recent results to show")
+    p.add_argument("--label", action="append", help="caption under an image, in order")
+    p.add_argument("--title", default="Meme variants")
+    p.add_argument("--out", help="where to write the HTML page")
+    p.add_argument("--no-open", action="store_true", help="write the page without opening it")
 
     p = add("fetch", cmd_fetch, "download an image into the cache")
     p.add_argument("url", nargs="?")

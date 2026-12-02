@@ -95,7 +95,8 @@ Pass `--session "${CLAUDE_SESSION_ID}"` on every `render`, `regenerate`, `last`,
 
 | The user says | Do this |
 |---|---|
-| "three alternatives", `--variants N` | Render N different templates or readings, each to its own file |
+| "three alternatives", `--variants N` | Render N different templates or readings, each to its own file, then open the gallery |
+| "show me options", "a page to copy from", `--gallery` | Render four variants (or `preferences.variants` when above one) and open the gallery |
 | "deadpan", `--tone` | Steer caption wording and template choice |
 | "classic 2010 style", `--era` | Prefer older macros; use the `macro` style |
 | "obscure", `--obscure` | Search online past the registry; skip the top Imgflip entries |
@@ -110,6 +111,21 @@ Pass `--session "${CLAUDE_SESSION_ID}"` on every `render`, `regenerate`, `last`,
 | "no metadata", `--no-metadata` | Pass `--no-metadata`; revisions then need a fresh plan |
 
 When `discovery.auto_select` is false in the context, behave as `--choose`.
+
+## Gallery
+
+`"$MEME" gallery --session "${CLAUDE_SESSION_ID}" FILE1 FILE2 …` writes one local
+HTML page with the images and a copy button per image, and opens it in the
+user's browser. Pass the output paths of this request's renders, in order, with
+one `--label "Template title"` each. The page is self-contained and stays on the
+machine.
+
+Follow `preferences.gallery` from the context: `variants` opens the page when a
+request produced more than one image, `always` opens it for every result,
+`never` skips it. An explicit request for the page wins. Variants must differ in
+template, still or reading; the same image at another font size is no variant.
+When the page opened, the reply lists each `Created:` path and adds
+`Gallery: <page path>`.
 
 ## Revisions
 
