@@ -1,0 +1,70 @@
+# Defaults for the meme-maker skill. Copy single keys into
+# $XDG_CONFIG_HOME/meme-maker/config.yaml (or run `meme.py config set KEY VALUE`).
+# This file ships with the skill and stays unmodified.
+
+output:
+  directory: ~/Pictures/Memes
+  format: png              # png | jpeg
+  jpeg_quality: 92
+  max_dimension: 2000      # longest canvas side in px; larger canvases scale down
+  min_dimension: 800       # smaller sources scale up so lettering stays crisp
+
+metadata:
+  enabled: true            # write a JSON sidecar and a session record
+  location: beside         # beside (next to the image) | data ($XDG_DATA_HOME/meme-maker/sidecars)
+
+fonts:
+  # Ordered font chains per text style. Entries are bundled aliases
+  # (anton, lato-bold, lato-regular, comic-neue-bold, pt-serif), file stems of
+  # installed fonts (impact, arialblack, dejavusans-bold) or absolute paths.
+  macro: [impact, anton]
+  caption: [lato-bold]
+  label: [lato-bold]
+  comic: [comic-neue-bold]
+  poster-title: [pt-serif]
+  poster-subtitle: [lato-regular]
+  plain: [lato-regular]
+  fallback: [lato-bold, notosans-bold, dejavusans-bold, notosanscjk-bold, notosanscjk-regular]
+  search_paths: []         # extra directories scanned for fonts
+
+preferences:               # read by Claude; set only on the user's explicit request
+  style: auto              # auto | classic-macro | caption | minimal
+  tone: null               # e.g. deadpan, dry, absurd
+  era: any                 # any | classic | contemporary
+  obscurity: balanced      # mainstream | balanced | obscure
+  variants: 1
+
+discovery:
+  providers: [registry, imgflip, knowyourmeme, web, browser]
+  effort: normal           # low | normal | high
+  auto_select: true        # false: present candidates before rendering
+  imgflip_catalogue_ttl_hours: 168
+
+ranking_weights:           # heuristic aid for Claude's candidate comparison
+  semantic_fit: 0.40
+  conventional_usage: 0.25
+  composition: 0.15
+  recognizability: 0.10
+  image_quality: 0.10
+
+network:
+  offline: false
+  timeout_seconds: 15
+  retries: 2
+  max_redirects: 5
+  max_download_mb: 15
+  allow_private_addresses: false
+  user_agent: "meme-maker-skill/0.1 (local command-line tool)"
+
+images:
+  max_pixels: 40000000     # decoded pixel budget per image
+  max_dimension: 10000
+
+cache:
+  max_mb: 500
+  expiry_days: 180         # cached downloads older than this are fetched again when online
+
+validation:
+  min_font_fraction: 0.028 # of ref = sqrt(image width x image height)
+  min_font_px: 12
+  min_contrast: 3.0

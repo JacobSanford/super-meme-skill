@@ -1,0 +1,574 @@
+# Seed registry: a modest starting set covering each composition type.
+# Read-only. Local additions and corrections live in
+# $XDG_DATA_HOME/meme-maker/registry.yaml and are layered over these entries.
+#
+# No images ship with the skill; image_url points at a publicly served copy.
+# Licences are unknown unless stated. Attribution records the origin as far as
+# it is commonly documented.
+#
+# Layout status: `validated` layouts are bound to image_sha256 and were viewed
+# after rendering. `provisional` layouts are estimates that need a visual check.
+version: 1
+templates:
+
+- id: drake-hotline-bling
+  name: Drake Hotline Bling
+  aliases: [Drake, Drakeposting, Drake Yes No, Drake approves]
+  imgflip_id: "181913649"
+  composition_type: comparison
+  description: >-
+    Two stacked stills of Drake from the Hotline Bling video. Top: he turns away
+    with a raised hand. Bottom: he smiles and points. The top row is refused, the
+    bottom row is embraced.
+  use_cases:
+    - stating a preference between two options
+    - rejecting the sensible choice in favour of a worse, funnier one
+    - contrasting an official practice with what people really do
+  avoid:
+    - jokes with one subject and no alternative
+    - comparisons where both options are disliked
+    - more than two options (use an escalation template)
+  humour: [preference and comparison, irony, self-deprecation]
+  tone: [playful, blunt]
+  era: 2015 onward, mainstream
+  attribution: Stills from Drake's "Hotline Bling" music video (2015)
+  license: unknown
+  typography: Dark sentence-case text on the white right-hand cells.
+  sources: {image_url: "https://i.imgflip.com/30b1gx.jpg", provider: imgflip}
+  dimensions: {width: 1200, height: 1200, aspect_ratio: 1.0}
+  layouts:
+    - id: default
+      status: validated
+      image_sha256: 09dd77b5bc0a2d3ac717bb3b309bdbd5ad584e19be2843b0dc714a1e387d7926
+      aspect_ratio: 1.0
+      type: comparison
+      order: [reject, prefer]
+      regions:
+        reject: {x: 0.52, y: 0.03, w: 0.46, h: 0.44, style: caption, hint: the refused option (top)}
+        prefer: {x: 0.52, y: 0.53, w: 0.46, h: 0.44, style: caption, hint: the embraced option (bottom)}
+
+- id: distracted-boyfriend
+  name: Distracted Boyfriend
+  aliases: [Man Looking at Other Woman, Disloyal Man, Guy Checking Out Another Girl]
+  imgflip_id: "112126428"
+  composition_type: labels
+  description: >-
+    A man walking with his girlfriend turns to stare at a passing woman in red
+    while the girlfriend glares at him. Three roles: the tempting new thing (woman
+    in red), the one being tempted (man), the neglected commitment (girlfriend).
+  use_cases:
+    - abandoning a duty or current choice for a shiny new distraction
+    - being tempted by something one should ignore
+    - a team dropping the roadmap for a trend
+  avoid:
+    - two-way comparisons without a tempted party
+    - situations where the new option is plainly the right one and nobody is wronged
+  humour: [hypocrisy, preference and comparison, self-deprecation]
+  tone: [playful, knowing]
+  era: 2017 onward, mainstream
+  attribution: Stock photograph by Antonio Guillem (2015)
+  license: unknown
+  typography: White outlined labels placed on each person's torso, faces left clear.
+  sources: {image_url: "https://i.imgflip.com/1ur9b0.jpg", provider: imgflip}
+  dimensions: {width: 1200, height: 800, aspect_ratio: 1.5}
+  layouts:
+    - id: default
+      status: validated
+      image_sha256: 4b498053b2748b2b6e5cce79d84b5c0ed060ad4edcc90c62ba08f3cb8eb13796
+      aspect_ratio: 1.5
+      type: labels
+      order: [temptation, subject, neglected]
+      regions:
+        temptation: {x: 0.12, y: 0.60, w: 0.33, h: 0.26, style: label, hint: woman in red - the new distraction}
+        subject: {x: 0.49, y: 0.47, w: 0.25, h: 0.24, style: label, hint: the man - who is being tempted}
+        neglected: {x: 0.76, y: 0.56, w: 0.23, h: 0.22, style: label, hint: girlfriend - what is being neglected}
+      protected:
+        - {id: face-temptation, x: 0.22, y: 0.24, w: 0.17, h: 0.30}
+        - {id: face-subject, x: 0.50, y: 0.13, w: 0.13, h: 0.26}
+        - {id: face-neglected, x: 0.77, y: 0.29, w: 0.11, h: 0.22}
+
+- id: two-buttons
+  name: Two Buttons
+  aliases: [Daily Struggle, Two Red Buttons, Hard Choice]
+  imgflip_id: "87743020"
+  composition_type: labels
+  description: >-
+    Comic in two panels: a hand hovers over two red buttons, then a sweating man
+    agonises. The two buttons are options that cannot both be chosen, or two
+    beliefs someone holds that contradict each other.
+  use_cases:
+    - a dilemma between two mutually exclusive desires
+    - exposing a contradiction in someone's stated positions
+  avoid:
+    - easy choices
+    - a single frustration with no competing option
+  humour: [contradiction, hypocrisy, frustration]
+  tone: [anxious, mocking]
+  era: 2014 onward
+  attribution: Comic by Jake Clark (signature in the image)
+  license: unknown
+  typography: Small dark text on the two white cards; an optional label for the sweating man.
+  sources: {image_url: "https://i.imgflip.com/1g8my4.jpg", provider: imgflip}
+  dimensions: {width: 600, height: 908, aspect_ratio: 0.6608}
+  layouts:
+    - id: default
+      status: provisional
+      aspect_ratio: 0.6608
+      type: labels
+      notes: The cards are tilted; rotated text is unsupported, so the regions are small and level.
+      order: [left, right, person]
+      regions:
+        left: {x: 0.10, y: 0.105, w: 0.20, h: 0.07, style: comic, min_font_size: 0.02, padding: 0.004, hint: first option}
+        right: {x: 0.46, y: 0.075, w: 0.20, h: 0.065, style: comic, min_font_size: 0.02, padding: 0.004, hint: second option}
+        person: {x: 0.05, y: 0.885, w: 0.90, h: 0.085, style: label, hint: who faces the dilemma (optional)}
+
+- id: this-is-fine
+  name: This Is Fine
+  aliases: [This Is Fine Dog, On Fire, Everything Is Fine]
+  imgflip_id: "55311130"
+  composition_type: reaction
+  description: >-
+    A cartoon dog sits at a table in a burning room and says "This is fine."
+    Denial or forced calm while a disaster is plainly under way. The speech bubble
+    is part of the template and stays.
+  use_cases:
+    - pretending a visible crisis is under control
+    - dashboards that report health while everything fails
+    - resigned acceptance of ongoing chaos
+  avoid:
+    - sudden surprises (the fire is ongoing and known)
+    - anger or blame aimed at a specific person
+  humour: [resignation, irony, existential humour, collective recognition]
+  tone: [deadpan, weary]
+  era: 2013 comic, meme from 2014, still current
+  attribution: KC Green, "On Fire", Gunshow (2013)
+  license: unknown
+  typography: Sentence-case caption above the panels; labels on the fire work too.
+  sources: {image_url: "https://i.imgflip.com/wxica.jpg", provider: imgflip}
+  dimensions: {width: 580, height: 282, aspect_ratio: 2.0567}
+  layouts:
+    - id: default
+      status: validated
+      image_sha256: 35b6aab01999cd2249178d006cb31a7b2aca278c7e3dc3c424851f8e4e9b9f8b
+      aspect_ratio: 2.0567
+      type: reaction
+      canvas: {extend: {top: auto}, background: "#ffffff"}
+      regions:
+        caption: {space: top, x: 0.03, y: 0, w: 0.94, h: 1, style: caption, padding: 0.06, hint: the situation being calmly ignored}
+
+- id: expanding-brain
+  name: Expanding Brain
+  aliases: [Galaxy Brain, Brain Size, Ascending Brain]
+  imgflip_id: "93895088"
+  composition_type: multi-panel
+  description: >-
+    Four rows, each with a brain glowing brighter than the last. The rows escalate
+    from ordinary to transcendent. Used ironically: the final, most "enlightened"
+    row holds the most absurd or worst idea.
+  use_cases:
+    - mock escalation from sensible to ridiculous
+    - ranking approaches where the worst is presented as genius
+  avoid:
+    - sincere ranking from bad to good
+    - fewer than three steps
+  humour: [escalation, irony, absurdity, overconfidence]
+  tone: [ironic, absurd]
+  era: "2017"
+  license: unknown
+  typography: Dark sentence-case text in the white left cells, top to bottom.
+  sources: {image_url: "https://i.imgflip.com/1jwhww.jpg", provider: imgflip}
+  dimensions: {width: 857, height: 1202, aspect_ratio: 0.713}
+  layouts:
+    - id: default
+      status: validated
+      image_sha256: a6c69ad43f409fd250db1072edf8d2e51f7c9b1290f286da9fa4f6654000a8c2
+      aspect_ratio: 0.713
+      type: multi-panel
+      order: [level1, level2, level3, level4]
+      regions:
+        level1: {x: 0.02, y: 0.012, w: 0.45, h: 0.225, style: caption, hint: ordinary idea}
+        level2: {x: 0.02, y: 0.265, w: 0.45, h: 0.225, style: caption, hint: smarter-sounding idea}
+        level3: {x: 0.02, y: 0.518, w: 0.45, h: 0.205, style: caption, hint: overthought idea}
+        level4: {x: 0.02, y: 0.762, w: 0.45, h: 0.225, style: caption, hint: absurd 'transcendent' idea}
+
+- id: grus-plan
+  name: Gru's Plan
+  aliases: [Gru Presentation, Gru Flip Chart, Gru Diabolical Plan]
+  imgflip_id: "131940431"
+  composition_type: comic
+  description: >-
+    Gru presents a plan on a flip chart over four panels. Steps one and two go
+    well; step three reveals an unwanted outcome; in panel four he looks back at
+    the same step in dismay. Panels three and four carry the same text.
+  use_cases:
+    - a plan with a flaw its author notices too late
+    - unintended consequences of one's own design
+  avoid:
+    - plans that fail because of someone else
+    - jokes without a sequence of steps
+  humour: [unintended consequences, overconfidence, self-deprecation]
+  tone: [gleeful then deflated]
+  era: "2018"
+  attribution: Still frames from Despicable Me (2010)
+  license: unknown
+  typography: Small dark text on each flip-chart sheet; repeat step three in panel four.
+  sources: {image_url: "https://i.imgflip.com/26jxvz.jpg", provider: imgflip}
+  dimensions: {width: 700, height: 449, aspect_ratio: 1.559}
+  layouts:
+    - id: default
+      status: validated
+      image_sha256: 3af337f3ec5d4e5bcc69df4e038922a5c158bf40f4ced615d67360db423aa653
+      aspect_ratio: 1.559
+      type: comic
+      order: [step1, step2, step3, step4]
+      regions:
+        step1: {x: 0.295, y: 0.115, w: 0.18, h: 0.34, style: comic, padding: 0.008, hint: first step}
+        step2: {x: 0.795, y: 0.115, w: 0.18, h: 0.34, style: comic, padding: 0.008, hint: second step}
+        step3: {x: 0.295, y: 0.62, w: 0.18, h: 0.35, style: comic, padding: 0.008, hint: the flawed step}
+        step4: {x: 0.795, y: 0.62, w: 0.18, h: 0.35, style: comic, padding: 0.008, hint: same text as step3}
+
+- id: one-does-not-simply
+  name: One Does Not Simply
+  aliases: [Boromir, One Does Not Simply Walk Into Mordor]
+  imgflip_id: "61579"
+  composition_type: macro
+  description: >-
+    Boromir gestures with thumb and finger. Top line begins "One does not simply";
+    the bottom line is a task that is far harder than it sounds.
+  use_cases:
+    - a task that sounds trivial and is anything but
+  avoid:
+    - captions that do not follow the "one does not simply X" form
+  humour: [frustration, collective recognition]
+  tone: [mock-solemn]
+  era: classic image macro, circa 2011
+  attribution: Still from The Lord of the Rings - The Fellowship of the Ring (2001)
+  license: unknown
+  typography: Classic macro lettering, upper case, top and bottom.
+  sources: {image_url: "https://i.imgflip.com/1bij.jpg", provider: imgflip}
+  dimensions: {width: 568, height: 335, aspect_ratio: 1.6955}
+  layouts:
+    - id: default
+      status: provisional
+      aspect_ratio: 1.6955
+      type: macro
+      order: [top, bottom]
+      regions:
+        top: {x: 0.03, y: 0.015, w: 0.94, h: 0.25, style: macro, valign: top}
+        bottom: {x: 0.03, y: 0.735, w: 0.94, h: 0.25, style: macro, valign: bottom}
+
+- id: roll-safe
+  name: Roll Safe Think About It
+  aliases: [Roll Safe, Think About It, Guy Tapping Head]
+  imgflip_id: "89370399"
+  composition_type: macro
+  description: >-
+    A grinning man taps his temple. The caption gives terrible advice framed as a
+    clever life hack: "You can't X if you Y".
+  use_cases:
+    - faulty logic presented as wisdom
+    - avoiding a problem by removing the ability to detect it
+  avoid:
+    - advice that is sound
+  humour: [irony, overconfidence, absurdity]
+  tone: [smug]
+  era: "2017"
+  attribution: Kayode Ewumi as Roll Safe, "Hood Documentary" (BBC Three, 2016)
+  license: unknown
+  typography: Macro lettering top and bottom, or a sentence-case caption above.
+  sources: {image_url: "https://i.imgflip.com/1h7in3.jpg", provider: imgflip}
+  dimensions: {width: 702, height: 395, aspect_ratio: 1.7772}
+  layouts:
+    - id: default
+      status: provisional
+      aspect_ratio: 1.7772
+      type: macro
+      order: [top, bottom]
+      regions:
+        top: {x: 0.03, y: 0.015, w: 0.94, h: 0.25, style: macro, valign: top}
+        bottom: {x: 0.03, y: 0.735, w: 0.94, h: 0.25, style: macro, valign: bottom}
+
+- id: hide-the-pain-harold
+  name: Hide the Pain Harold
+  aliases: [Harold, Maurice, Smiling Old Man]
+  imgflip_id: "27813981"
+  composition_type: reaction
+  description: >-
+    An older man smiles at the camera while his eyes show suffering. Forced
+    cheerfulness over private pain.
+  use_cases:
+    - smiling through something painful
+    - polite acceptance of bad news at work
+  avoid:
+    - open anger
+    - real happiness
+  humour: [resignation, self-deprecation, collective recognition]
+  tone: [deadpan, pained]
+  era: 2011 onward
+  attribution: Stock photographs of András Arató
+  license: unknown
+  typography: Sentence-case caption above the photo so the face stays clear.
+  sources: {image_url: "https://i.imgflip.com/gk5el.jpg", provider: imgflip}
+  dimensions: {width: 480, height: 601, aspect_ratio: 0.7987}
+  layouts:
+    - id: default
+      status: provisional
+      aspect_ratio: 0.7987
+      type: reaction
+      canvas: {extend: {top: auto}, background: "#ffffff"}
+      regions:
+        caption: {space: top, x: 0.03, y: 0, w: 0.94, h: 1, style: caption, padding: 0.04}
+
+- id: monkey-puppet
+  name: Monkey Puppet
+  aliases: [Awkward Look Monkey Puppet, Side Eye Puppet]
+  imgflip_id: "148909805"
+  composition_type: reaction
+  description: >-
+    A monkey puppet glances sideways, then stares ahead. Awkward silence from
+    someone who is implicated and hopes nobody notices.
+  use_cases:
+    - staying quiet when a topic lands uncomfortably close
+    - being the unnamed cause of a problem under discussion
+  avoid:
+    - loud or confrontational reactions
+  humour: [self-deprecation, hypocrisy, collective recognition]
+  tone: [awkward, quiet]
+  era: "2019"
+  license: unknown
+  typography: Sentence-case caption above.
+  sources: {image_url: "https://i.imgflip.com/2gnnjh.jpg", provider: imgflip}
+  dimensions: {width: 923, height: 768, aspect_ratio: 1.2018}
+  layouts:
+    - id: default
+      status: provisional
+      aspect_ratio: 1.2018
+      type: reaction
+      canvas: {extend: {top: auto}, background: "#ffffff"}
+      regions:
+        caption: {space: top, x: 0.03, y: 0, w: 0.94, h: 1, style: caption, padding: 0.04}
+
+- id: surprised-pikachu
+  name: Surprised Pikachu
+  aliases: [Shocked Pikachu]
+  imgflip_id: "155067746"
+  composition_type: reaction
+  description: >-
+    Pikachu with an open mouth. Feigned shock at a consequence that was entirely
+    predictable. Usually follows a short set-up describing the obvious cause.
+  use_cases:
+    - acting surprised by the foreseeable result of one's own action
+  avoid:
+    - real surprises nobody could foresee
+  humour: [unintended consequences, irony, hypocrisy]
+  tone: [mock-shocked]
+  era: "2018"
+  attribution: Frame from the Pokémon animated series
+  license: unknown
+  typography: Sentence-case set-up lines above the image.
+  sources: {image_url: "https://i.imgflip.com/2kbn1e.jpg", provider: imgflip}
+  dimensions: {width: 1893, height: 1893, aspect_ratio: 1.0}
+  notes: The Imgflip copy may already include blank space for the set-up; inspect with `grid` before planning.
+
+- id: change-my-mind
+  name: Change My Mind
+  aliases: [Prove Me Wrong]
+  imgflip_id: "129242436"
+  composition_type: labels
+  description: >-
+    A man sits at a table outdoors with a sign that states an opinion and ends
+    "Change my mind". A deliberately provocative claim offered for debate.
+  use_cases:
+    - a contrarian or petty opinion stated as settled fact
+  avoid:
+    - uncontroversial statements
+    - jokes that need two speakers
+  humour: [overconfidence, irony]
+  tone: [smug, provocative]
+  era: "2018"
+  attribution: Photograph of Steven Crowder (2018)
+  license: unknown
+  typography: Dark text on the white sign; the sign is slightly tilted.
+  sources: {image_url: "https://i.imgflip.com/24y43o.jpg", provider: imgflip}
+  dimensions: {width: 482, height: 361, aspect_ratio: 1.3352}
+  notes: The public associations of the person pictured make this a poor fit for some audiences.
+
+- id: is-this-a-pigeon
+  name: Is This A Pigeon
+  aliases: [Is This a Butterfly, Pigeon Guy]
+  imgflip_id: "100777631"
+  composition_type: labels
+  description: >-
+    An anime character gestures at a butterfly and asks "Is this a pigeon?".
+    Someone confidently misidentifies a thing. Three labels: the person, the
+    thing (butterfly), and the mistaken name in the subtitle.
+  use_cases:
+    - mislabelling something through ignorance or wishful thinking
+  avoid:
+    - correct identifications
+  humour: [overconfidence, absurdity]
+  tone: [earnest, clueless]
+  era: 2018 (source 1991)
+  attribution: Frame from The Brave Fighter of Sun Fighbird (1991)
+  license: unknown
+  typography: White outlined labels; the question sits where the subtitle is.
+  sources: {image_url: "https://i.imgflip.com/1o00in.jpg", provider: imgflip}
+  dimensions: {width: 1587, height: 1425, aspect_ratio: 1.1137}
+
+- id: epic-handshake
+  name: Epic Handshake
+  aliases: [Predator Handshake, Arm Wrestle Agreement]
+  imgflip_id: "135256802"
+  composition_type: labels
+  description: >-
+    Two muscular arms clasp hands. Two unlike groups (one per arm) agree on one
+    thing (the clasp).
+  use_cases:
+    - unexpected common ground between rivals
+  avoid:
+    - disagreement
+    - a single group
+  humour: [collective recognition, irony]
+  tone: [triumphant]
+  era: 2018 (source 1987)
+  attribution: Frame from Predator (1987)
+  license: unknown
+  typography: White outlined labels on each arm and on the clasped hands.
+  sources: {image_url: "https://i.imgflip.com/28j0te.jpg", provider: imgflip}
+  dimensions: {width: 900, height: 645, aspect_ratio: 1.3953}
+
+- id: left-exit-12-off-ramp
+  name: Left Exit 12 Off Ramp
+  aliases: [Car Swerving, Highway Exit, Car Drift]
+  imgflip_id: "124822590"
+  composition_type: labels
+  description: >-
+    A car swerves across lanes to take an exit at the last second. The sign shows
+    the sensible straight-ahead path and the exit; the car is whoever swerves.
+  use_cases:
+    - impulsively abandoning the sensible path for a temptation
+  avoid:
+    - calm, considered choices
+  humour: [preference and comparison, self-deprecation]
+  tone: [impulsive]
+  era: "2017"
+  license: unknown
+  typography: White text on the two sign panels; outlined label on the car.
+  sources: {image_url: "https://i.imgflip.com/22bdq6.jpg", provider: imgflip}
+  dimensions: {width: 804, height: 767, aspect_ratio: 1.0482}
+
+- id: tuxedo-winnie-the-pooh
+  name: Tuxedo Winnie The Pooh
+  aliases: [Fancy Pooh, Classy Pooh]
+  imgflip_id: "178591752"
+  composition_type: comparison
+  description: >-
+    Pooh in plain clothes, then Pooh in a tuxedo. The same thing said plainly,
+    then in pretentious or euphemistic wording.
+  use_cases:
+    - rebranding something ordinary with a grand name
+    - corporate euphemism
+  avoid:
+    - comparing two different things (both rows describe the same thing)
+  humour: [irony, bureaucratic absurdity]
+  tone: [dry, pretentious]
+  era: "2019"
+  attribution: Disney's Winnie the Pooh
+  license: unknown
+  typography: Dark sentence-case text in the right-hand cells.
+  sources: {image_url: "https://i.imgflip.com/2ybua0.png", provider: imgflip}
+  dimensions: {width: 800, height: 582, aspect_ratio: 1.3746}
+
+- id: panik-kalm-panik
+  name: Panik Kalm Panik
+  aliases: [Panik Kalm, Meme Man Panik]
+  imgflip_id: "226297822"
+  composition_type: multi-panel
+  description: >-
+    Three rows of Meme Man: alarm, relief, greater alarm. A worry, a reassuring
+    fact, then a detail that makes things worse.
+  use_cases:
+    - a reversal in three beats where the relief is short-lived
+  avoid:
+    - two-beat jokes
+  humour: [anticipation versus reality, escalation]
+  tone: [absurd, anxious]
+  era: "2020"
+  license: unknown
+  typography: Dark text beside each row.
+  sources: {image_url: "https://i.imgflip.com/3qqcim.png", provider: imgflip}
+  dimensions: {width: 640, height: 881, aspect_ratio: 0.7264}
+
+- id: anakin-padme
+  name: Anakin Padme 4 Panel
+  aliases: [For the Better Right, Anakin and Padme]
+  imgflip_id: "322841258"
+  composition_type: comic
+  description: >-
+    Four panels: Anakin states a plan, Padme assumes the benign reading ("for the
+    better, right?"), Anakin says nothing, Padme repeats the question, worried.
+  use_cases:
+    - a statement whose obvious good-faith reading turns out to be wrong
+  avoid:
+    - jokes without an unanswered follow-up question
+  humour: [anticipation versus reality, irony]
+  tone: [ominous]
+  era: 2021 (source 2002)
+  attribution: Frames from Star Wars - Attack of the Clones (2002)
+  license: unknown
+  typography: White outlined dialogue at the bottom of panels one, two and four.
+  sources: {image_url: "https://i.imgflip.com/5c7lwq.png", provider: imgflip}
+  dimensions: {width: 768, height: 768, aspect_ratio: 1.0}
+
+- id: disaster-girl
+  name: Disaster Girl
+  aliases: [Girl Smiling at Fire]
+  imgflip_id: "97984"
+  composition_type: macro
+  description: >-
+    A little girl smirks at the camera while a house burns behind her. Quiet
+    satisfaction at chaos one has caused.
+  use_cases:
+    - being pleased with the trouble one started
+    - schadenfreude
+  avoid:
+    - innocent bystanders
+    - regret
+  humour: [schadenfreude, irony]
+  tone: [smug, mischievous]
+  era: 2008 onward, classic
+  attribution: Photograph by Dave Roth (2005)
+  license: unknown
+  typography: Classic macro lettering, or a caption above.
+  sources: {image_url: "https://i.imgflip.com/23ls.jpg", provider: imgflip}
+  dimensions: {width: 500, height: 375, aspect_ratio: 1.3333}
+  layouts:
+    - id: default
+      status: provisional
+      aspect_ratio: 1.3333
+      type: macro
+      order: [top, bottom]
+      regions:
+        top: {x: 0.03, y: 0.015, w: 0.94, h: 0.25, style: macro, valign: top}
+        bottom: {x: 0.03, y: 0.735, w: 0.94, h: 0.25, style: macro, valign: bottom}
+
+- id: clown-applying-makeup
+  name: Clown Applying Makeup
+  aliases: [Putting on Clown Makeup, Clown Makeup Steps]
+  imgflip_id: "195515965"
+  composition_type: multi-panel
+  description: >-
+    Four rows in which a man applies more clown make-up at each step. Each line
+    is a further step in fooling oneself, ending in full clown.
+  use_cases:
+    - a chain of self-deceptions or bad decisions, each worse than the last
+  avoid:
+    - mocking a third party's single mistake
+    - fewer than three steps
+  humour: [escalation, self-deprecation, overconfidence]
+  tone: [self-mocking]
+  era: "2019"
+  license: unknown
+  typography: Dark sentence-case text in the left cells.
+  sources: {image_url: "https://i.imgflip.com/38el31.jpg", provider: imgflip}
+  dimensions: {width: 750, height: 798, aspect_ratio: 0.9398}

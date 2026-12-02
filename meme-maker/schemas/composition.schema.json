@@ -1,0 +1,447 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "meme-maker/composition.schema.json",
+  "title": "meme-maker composition plan",
+  "description": "Sizes (font sizes, padding, border widths) are fractions of ref, the geometric mean of the source image's width and height. Regions are normalized rectangles inside their coordinate space.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "source",
+    "layers"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "template_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "layout_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "layout_status": {
+      "enum": [
+        "provisional",
+        "validated",
+        null
+      ]
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "path": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "frame": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Static frame of an animated source, set once the user accepts flattening."
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "sha256"
+          ]
+        },
+        {
+          "required": [
+            "path"
+          ]
+        }
+      ],
+      "additionalProperties": false
+    },
+    "canvas": {
+      "type": "object",
+      "properties": {
+        "extend": {
+          "type": "object",
+          "properties": {
+            "top": {
+              "oneOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 3
+                },
+                {
+                  "const": "auto"
+                }
+              ]
+            },
+            "bottom": {
+              "oneOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 3
+                },
+                {
+                  "const": "auto"
+                }
+              ]
+            },
+            "left": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 3
+            },
+            "right": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 3
+            }
+          },
+          "additionalProperties": false,
+          "description": "Bands added around the image, as fractions of the image height (top, bottom) or width (left, right). 'auto' sizes a band to its text."
+        },
+        "background": {
+          "type": "string",
+          "description": "CSS-style colour: #rgb, #rrggbb or a colour word"
+        },
+        "scale": {
+          "type": "number",
+          "maximum": 8,
+          "exclusiveMinimum": 0
+        },
+        "max_dimension": {
+          "type": "integer",
+          "minimum": 64
+        },
+        "min_dimension": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "image_border": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "color": {
+              "type": "string",
+              "description": "CSS-style colour: #rgb, #rrggbb or a colour word"
+            },
+            "width": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.1
+            },
+            "gap": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.2
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "layers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "text": {
+            "type": "string",
+            "description": "Caption wording, copied verbatim. Line breaks with \\n are kept."
+          },
+          "space": {
+            "enum": [
+              "image",
+              "canvas",
+              "top",
+              "bottom",
+              "left",
+              "right"
+            ],
+            "default": "image",
+            "description": "Coordinate space of region."
+          },
+          "region": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "y": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "w": {
+                "type": "number",
+                "maximum": 1,
+                "exclusiveMinimum": 0
+              },
+              "h": {
+                "type": "number",
+                "maximum": 1,
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "w",
+              "h"
+            ],
+            "additionalProperties": false
+          },
+          "style": {
+            "enum": [
+              "macro",
+              "caption",
+              "label",
+              "comic",
+              "poster-title",
+              "poster-subtitle",
+              "plain"
+            ],
+            "default": "caption"
+          },
+          "font": {
+            "type": "string",
+            "description": "Bundled alias, installed font file stem or absolute path."
+          },
+          "fill": {
+            "type": "string",
+            "description": "CSS-style colour: #rgb, #rrggbb or a colour word"
+          },
+          "stroke": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "color": {
+                "type": "string",
+                "description": "CSS-style colour: #rgb, #rrggbb or a colour word"
+              },
+              "width": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.3
+              }
+            },
+            "additionalProperties": false,
+            "description": "width is a fraction of the font size."
+          },
+          "shadow": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "color": {
+                "type": "string",
+                "description": "CSS-style colour: #rgb, #rrggbb or a colour word"
+              },
+              "dx": {
+                "type": "number",
+                "minimum": -1,
+                "maximum": 1
+              },
+              "dy": {
+                "type": "number",
+                "minimum": -1,
+                "maximum": 1
+              },
+              "blur": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "opacity": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          "background": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "color": {
+                "type": "string",
+                "description": "CSS-style colour: #rgb, #rrggbb or a colour word"
+              },
+              "opacity": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "padding": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 2
+              },
+              "radius": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 2
+              }
+            },
+            "additionalProperties": false,
+            "description": "Block behind the text; padding and radius are fractions of the font size."
+          },
+          "align": {
+            "enum": [
+              "left",
+              "center",
+              "right"
+            ],
+            "default": "center"
+          },
+          "valign": {
+            "enum": [
+              "top",
+              "middle",
+              "bottom"
+            ],
+            "default": "middle"
+          },
+          "line_spacing": {
+            "type": "number",
+            "minimum": 0.7,
+            "maximum": 3
+          },
+          "max_font_size": {
+            "type": "number",
+            "maximum": 1,
+            "exclusiveMinimum": 0
+          },
+          "min_font_size": {
+            "type": "number",
+            "maximum": 1,
+            "exclusiveMinimum": 0
+          },
+          "font_size": {
+            "type": "number",
+            "maximum": 1,
+            "exclusiveMinimum": 0,
+            "description": "Fixed size; disables automatic sizing."
+          },
+          "band_font_size": {
+            "type": "number",
+            "maximum": 1,
+            "exclusiveMinimum": 0
+          },
+          "padding": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 0.3
+          },
+          "transform": {
+            "enum": [
+              "none",
+              "upper",
+              "lower"
+            ],
+            "description": "Presentation only; the stored text keeps its wording."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "protected": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "space": {
+            "enum": [
+              "image",
+              "canvas",
+              "top",
+              "bottom",
+              "left",
+              "right"
+            ]
+          },
+          "x": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "y": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "w": {
+            "type": "number",
+            "maximum": 1,
+            "exclusiveMinimum": 0
+          },
+          "h": {
+            "type": "number",
+            "maximum": 1,
+            "exclusiveMinimum": 0
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "enum": [
+            "png",
+            "jpeg",
+            "jpg"
+          ]
+        },
+        "quality": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "additionalProperties": false
+    },
+    "notes": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false
+}

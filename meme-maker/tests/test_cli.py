@@ -1,0 +1,237 @@
+import json
+import socket
+from pathlib import Path
+
+import pytest
+
+from memelib import fsutil
+
+
+@pytest.fixture
+def texts(tmp_path):
+    def write(mapping, name="texts.json"):
+        path = tmp_path / name
+        path.write_text(json.dumps(mapping), encoding="utf-8")
+        return path
+    return write
+
+
+def render(cli, image, texts_file, out, *extra, layout="macro"):
+    return cli("render", "--image", image, "--layout", layout, "--texts", texts_file,
+               "--output", out, *extra)
+
+
+def test_render_writes_image_and_sidecar(cli, image_file, texts, tmp_path):
+    out = tmp_path / "out"
+    status, result = render(cli, image_file(), texts({"top": "it works", "bottom": "on my machine"}), out)
+    assert status == 0 and result["ok"]
+    image = Path(result["output"])
+    assert image.parent == out and image.suffix == ".png" and image.stat().st_size > 1000
+    sidecar = json.loads(Path(result["sidecar"]).read_text())
+    for key in ("schema_version", "created", "engine", "template_id", "source", "plan",
+                "render", "validation", "output"):
+        assert key in sidecar
+    assert sidecar["source"]["license"] == "unknown" and len(sidecar["source"]["sha256"]) == 64
+    assert sidecar["output"]["sha256"] == result["output_sha256"]
+    assert sidecar["render"]["layers"][0]["font_sha256"]
+
+
+def test_verbatim_text_preservation(cli, image_file, texts, tmp_path):
+    caption = 'He said "ship it"; cost: $5 & `rm -rf` — naïve, iPhone-style caSe!  ok'
+    status, result = render(cli, image_file(), texts({"caption": caption}), tmp_path / "o",
+                            layout="caption-above")
+    assert status == 0
+    sidecar = json.loads(Path(result["sidecar"]).read_text())
+    assert sidecar["plan"]["layers"][0]["text"] == caption
+    rendered = " ".join(result["layers"][0]["lines"])
+    assert rendered.split() == caption.split()  # wrapping alone differs
+    assert "$" not in Path(result["output"]).name and "`" not in Path(result["output"]).name
+
+
+def test_duplicate_filenames_never_overwrite(cli, image_file, texts, tmp_path):
+    out, image, t = tmp_path / "o", image_file(), texts({"top": "same words"})
+    first = render(cli, image, t, out)[1]["output"]
+    original = Path(first).read_bytes()
+    second = render(cli, image, t, out)[1]["output"]
+    third = render(cli, image, t, out)[1]["output"]
+    assert len({first, second, third}) == 3
+    assert Path(first).read_bytes() == original and second.endswith("-2.png")
+    status, result = render(cli, image, t, first)  # explicit existing file path
+    assert status == 1 and "exists" in result["error"]["message"]
+    status, result = cli("render", "--image", image, "--layout", "macro", "--texts", t,
+                         "--replace", first)
+    assert status == 0 and result["output"] == first
+
+
+def test_overflow_writes_nothing_to_output(cli, cached, tmp_path):
+    entry = cached()
+    plan = {"schema_version": 1, "source": {"sha256": entry["sha256"]}, "layers": [
+        {"id": "tiny", "text": "far too many words for this small box " * 8,
+         "region": {"x": 0.1, "y": 0.1, "w": 0.15, "h": 0.05}}]}
+    plan_file = tmp_path / "plan.json"
+    plan_file.write_text(json.dumps(plan))
+    out = tmp_path / "o"
+    status, result = cli("render", plan_file, "--output", out)
+    assert status == 2 and not result["ok"]
+    assert result["errors"][0]["code"] == "text_overflow"
+    assert not out.exists() or not list(out.iterdir())
+    assert Path(result["draft"]).is_file()
+
+
+def test_regeneration_reproduces_the_image(cli, image_file, texts, tmp_path):
+    out = tmp_path / "o"
+    first = render(cli, image_file(), texts({"top": "again", "bottom": "and again"}), out)[1]
+    status, again = cli("regenerate", first["sidecar"], "--output", out)
+    assert status == 0 and again["identical_to_original"] is True
+    assert again["output"] != first["output"]
+    assert Path(again["output"]).read_bytes() == Path(first["output"]).read_bytes()
+
+
+def test_revision_from_sidecar_changes_one_caption(cli, image_file, texts, tmp_path):
+    out = tmp_path / "o"
+    first = render(cli, image_file(), texts({"top": "keep me", "bottom": "old"}), out)[1]
+    plan = json.loads(Path(first["sidecar"]).read_text())["plan"]
+    plan["layers"][1]["text"] = "new"
+    revised = tmp_path / "revised.json"
+    revised.write_text(json.dumps(plan))
+    status, second = cli("render", revised, "--output", out)
+    assert status == 0 and second["output"] != first["output"]
+    assert [l["lines"] for l in second["layers"]] == [["KEEP ME"], ["NEW"]]
+    assert Path(first["output"]).is_file()
+
+
+def test_disabled_metadata_leaves_no_sidecar_or_history(cli, image_file, texts, tmp_path, home):
+    out = tmp_path / "o"
+    status, result = render(cli, image_file(), texts({"top": "private"}), out, "--no-metadata",
+                            "--session", "s1")
+    assert status == 0 and result["sidecar"] is None
+    assert [p.suffix for p in out.iterdir()] == [".png"]
+    assert cli("last", "--session", "s1")[1]["history"] == []
+    assert "private" not in "".join(
+        p.read_text(errors="ignore") for p in home.rglob("*.json") if "cache" not in p.parts)
+
+
+def test_session_history_and_metadata_location(cli, image_file, texts, tmp_path, home):
+    cli("config", "set", "metadata.location", "data")
+    out = tmp_path / "o"
+    result = render(cli, image_file(), texts({"top": "one"}), out, "--session", "abc")[1]
+    assert Path(result["sidecar"]).parent == home / "data" / "sidecars"
+    history = cli("last", "--session", "abc")[1]["history"]
+    assert history[-1]["output"] == result["output"]
+    assert cli("last", "--session", "other")[1]["history"] == []
+
+
+def test_missing_template_image_is_reported(cli, tmp_path):
+    plan = {"schema_version": 1, "source": {"sha256": "a" * 64}, "layers": []}
+    plan_file = tmp_path / "plan.json"
+    plan_file.write_text(json.dumps(plan))
+    status, result = cli("render", plan_file, "--output", tmp_path / "o")
+    assert status == 1 and result["error"]["code"] == "missing_source"
+    status, result = cli("render", "--image", tmp_path / "absent.png", "--layout", "macro")
+    assert status == 1 and not result["ok"]
+
+
+def test_invalid_image_file_is_reported(cli, tmp_path):
+    bogus = tmp_path / "bogus.png"
+    bogus.write_text("not an image")
+    status, result = cli("render", "--image", bogus, "--layout", "macro", "--text", "top=x")
+    assert status == 1 and result["error"]["code"] == "invalid_image"
+
+
+def test_offline_operation(cli, image_file, texts, tmp_path, monkeypatch):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("network touched in offline mode")
+    monkeypatch.setattr(socket, "create_connection", forbidden)
+    monkeypatch.setattr(socket, "getaddrinfo", forbidden)
+    from memelib import download
+    monkeypatch.setattr(download, "_getaddrinfo", forbidden)
+    status, result = cli("--offline", "discover", "search", "denial", "calm", "disaster")
+    assert status == 0 and result["registry"][0]["id"] == "this-is-fine"
+    assert result["unavailable"][0]["reason"] == "offline mode is on"
+    status, result = cli("--offline", "fetch", "https://i.imgflip.com/30b1gx.jpg")
+    assert status == 1 and result["error"]["code"] == "offline_error"
+    status, result = cli("render", "--offline", "--template", "drake",
+                         "--text", "reject=a", "--text", "prefer=b")
+    assert status == 1 and "offline" in result["error"]["message"]
+    status, result = render(cli, image_file(), texts({"top": "local"}), tmp_path / "o", "--offline")
+    assert status == 0 and result["ok"]
+    monkeypatch.setenv("MEME_MAKER_OFFLINE", "1")
+    assert cli("context")[1]["offline"] is True
+
+
+def test_template_render_with_cached_image_and_layout(cli, image_file, texts, tmp_path):
+    cli("registry", "add", _template_file(tmp_path))
+    status, result = cli("render", "--template", "test-pair", "--image",
+                         image_file(width=1000, height=1000),
+                         "--texts", texts({"reject": "tabs", "prefer": "spaces"}),
+                         "--output", tmp_path / "o")
+    assert status == 0 and result["layout_status"] == "provisional"
+    assert [l["id"] for l in result["layers"]] == ["reject", "prefer"]
+    status, result = cli("render", "--template", "test-pair", "--image",
+                         image_file("wide.png", width=1600, height=500),
+                         "--texts", texts({"reject": "a"}), "--output", tmp_path / "o")
+    assert status == 1 and result["error"]["code"] == "no_layout"
+    status, result = cli("render", "--template", "test-pair", "--image", image_file(),
+                         "--layout", "macro", "--texts", texts({"nope": "x"}))
+    assert status == 1 and "no region" in result["error"]["message"]
+
+
+def _template_file(tmp_path):
+    path = tmp_path / "template.json"
+    path.write_text(json.dumps({
+        "id": "test-pair", "name": "Test Pair", "composition_type": "comparison",
+        "layouts": [{"id": "default", "aspect_ratio": 1.0, "order": ["reject", "prefer"],
+                     "regions": {"reject": {"x": 0.52, "y": 0.03, "w": 0.46, "h": 0.44},
+                                 "prefer": {"x": 0.52, "y": 0.53, "w": 0.46, "h": 0.44}}}]}))
+    return path
+
+
+def test_registry_commands(cli, tmp_path):
+    assert cli("registry", "add", _template_file(tmp_path))[1]["ok"]
+    assert cli("registry", "show", "Test Pair")[1]["origin"] == "user"
+    assert cli("registry", "set", "test-pair", "tone", "[dry, flat]")[1]["provenance"] == "user"
+    assert cli("registry", "show", "test-pair")[1]["tone"] == ["dry", "flat"]
+    hits = cli("registry", "search", "test", "pair")[1]["results"]
+    assert hits and hits[0]["id"] == "test-pair"
+    layout = tmp_path / "layout.json"
+    layout.write_text(json.dumps({"id": "default", "regions": {
+        "only": {"x": 0, "y": 0, "w": 1, "h": 0.3}}}))
+    status, result = cli("registry", "layout", "test-pair", layout, "--status", "validated")
+    assert status == 1 and "bound to an image" in result["error"]["message"]
+    assert cli("registry", "remove", "test-pair")[1]["removed"] == "test-pair"
+    assert cli("registry", "show", "test-pair")[0] == 1
+
+
+def test_config_set_and_overrides(cli):
+    assert cli("config", "set", "preferences.tone", "deadpan")[0] == 0
+    assert cli("context")[1]["preferences"]["tone"] == "deadpan"
+    status, result = cli("config", "set", "no.such.key", "1")
+    assert status == 1 and "unknown setting" in result["error"]["message"]
+
+
+def test_grid_and_inspect_commands(cli, image_file):
+    path = image_file()
+    status, result = cli("grid", path)
+    assert status == 0 and Path(result["grid"]).is_file() and result["aspect_ratio"] == 1.3333
+    assert cli("inspect", path)[1]["width"] == 800
+
+
+def test_jpeg_output_and_format_inference(cli, image_file, texts, tmp_path):
+    t = texts({"top": "jpeg"})
+    result = render(cli, image_file(), t, tmp_path / "o", "--format", "jpeg")[1]
+    assert result["output"].endswith(".jpg") and result["format"] == "jpeg"
+    target = tmp_path / "named" / "mine.jpg"
+    assert render(cli, image_file(), t, target)[1]["output"] == str(target)
+
+
+def test_slugs_and_reserved_names(tmp_path):
+    assert fsutil.slugify("../../etc/passwd") == "etc-passwd"
+    assert fsutil.slugify("CON") == "meme" and fsutil.slugify("") == "meme"
+    assert fsutil.slugify("Übergröße — naïve!") == "ubergroe-naive"
+    assert len(fsutil.slugify("word " * 50, 40)) <= 40
+    first = fsutil.reserve_unique(tmp_path, "a", ".png")
+    assert fsutil.reserve_unique(tmp_path, "a", ".png").name == "a-2.png" and first.name == "a.png"
+    fsutil.atomic_write_text(tmp_path / "x.txt", "one")
+    fsutil.atomic_write_text(tmp_path / "x.txt", "two")
+    assert (tmp_path / "x.txt").read_text() == "two"
+    assert [p.name for p in tmp_path.iterdir() if p.suffix == ".tmp"] == []

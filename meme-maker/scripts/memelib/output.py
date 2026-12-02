@@ -1,0 +1,124 @@
+"""Output files, sidecars and per-session history."""
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+from pathlib import Path
+
+import PIL
+
+from . import ENGINE_VERSION, PLAN_SCHEMA_VERSION, paths
+from .fsutil import atomic_write_bytes, read_json, reserve_exact, reserve_unique, slugify, write_json
+
+_EXT = {"png": ".png", "jpeg": ".jpg", "jpg": ".jpg"}
+_FORMAT_OF_EXT = {".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg"}
+
+
+class OutputError(Exception):
+    pass
+
+
+def choose_format(cfg: dict, plan: dict, override: str | None, output: str | None) -> str:
+    if override:
+        fmt = override.lower()
+    elif output and Path(output).suffix.lower() in _FORMAT_OF_EXT:
+        fmt = _FORMAT_OF_EXT[Path(output).suffix.lower()]
+    else:
+        fmt = str((plan.get("output") or {}).get("format") or cfg["output"]["format"]).lower()
+    if fmt not in _EXT:
+        raise OutputError(f"unsupported output format {fmt!r}; use png or jpeg")
+    return "jpeg" if fmt == "jpg" else fmt
+
+
+def default_stem(plan: dict) -> str:
+    template = slugify(plan.get("template_id") or "custom", 32, "custom")
+    words = " ".join(str(layer.get("text", "")) for layer in plan.get("layers") or [])
+    return f"{dt.date.today():%Y%m%d}-{template}-{slugify(words, 40, 'meme')}"
+
+
+def reserve(cfg: dict, plan: dict, fmt: str, output: str | None, replace: str | None) -> Path:
+    """Decide where the image goes and claim the name.
+
+    replace: an existing file to overwrite on the user's explicit request.
+    output: a directory, or a file path that must be free.
+    """
+    ext = _EXT[fmt]
+    if replace:
+        target = Path(replace).expanduser()
+        if target.suffix.lower() not in _FORMAT_OF_EXT:
+            raise OutputError("--replace needs a .png or .jpg path")
+        return target
+    if output:
+        target = Path(output).expanduser()
+        if target.suffix.lower() in _FORMAT_OF_EXT:
+            try:
+                return reserve_exact(target)
+            except FileExistsError:
+                raise OutputError(f"{target} exists; choose another name or pass --replace "
+                                  "when the user asked for replacement") from None
+        directory = target
+    else:
+        directory = Path(cfg["output"]["directory"]).expanduser()
+    return reserve_unique(directory, default_stem(plan), ext)
+
+
+def sidecar_path(cfg: dict, image_path: Path) -> Path:
+    if cfg["metadata"]["location"] == "data":
+        return paths.data_dir() / "sidecars" / (image_path.name + ".json")
+    return image_path.with_suffix(image_path.suffix + ".json")
+
+
+def write_sidecar(cfg: dict, image_path: Path, image_bytes: bytes, plan: dict, report: dict,
+                  findings: dict, source: dict, fmt: str) -> Path:
+    body = {
+        "sidecar_version": 1,
+        "schema_version": PLAN_SCHEMA_VERSION,
+        "created": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
+        "engine": {"meme_maker": ENGINE_VERSION, "pillow": PIL.__version__},
+        "template_id": plan.get("template_id"),
+        "source": {k: source.get(k) for k in (
+            "sha256", "url", "source_page", "provider", "origin", "retrieved", "width", "height",
+            "format", "creator", "license")},
+        "plan": plan,
+        "render": report,
+        "validation": findings,
+        "output": {"file": str(image_path), "format": fmt,
+                   "width": report["canvas"]["width"], "height": report["canvas"]["height"],
+                   "sha256": hashlib.sha256(image_bytes).hexdigest()},
+    }
+    target = sidecar_path(cfg, image_path)
+    write_json(target, body)
+    return target
+
+
+def _session_file(session: str | None) -> Path:
+    return paths.state_dir() / "sessions" / (slugify(session or "default", 64, "default") + ".json")
+
+
+def record(session: str | None, image_path: Path, sidecar: Path | None, plan: dict) -> None:
+    file = _session_file(session)
+    data = read_json(file, {"history": []})
+    data["history"].append({
+        "created": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
+        "output": str(image_path), "sidecar": str(sidecar) if sidecar else None,
+        "template_id": plan.get("template_id")})
+    data["history"] = data["history"][-50:]
+    write_json(file, data)
+
+
+def history(session: str | None) -> list[dict]:
+    return read_json(_session_file(session), {"history": []})["history"]
+
+
+def draft_path(session: str | None, suffix: str = "draft") -> Path:
+    return paths.state_dir() / "drafts" / f"{slugify(session or 'default', 64, 'default')}-{suffix}.png"
+
+
+def work_dir(session: str | None) -> Path:
+    path = paths.state_dir() / "work" / slugify(session or "default", 64, "default")
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def write_image(path: Path, data: bytes) -> None:
+    atomic_write_bytes(path, data)

@@ -1,0 +1,465 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "meme-maker/template.schema.json",
+  "title": "meme-maker registry template",
+  "type": "object",
+  "required": [
+    "id",
+    "name"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "aliases": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "description": {
+      "type": "string",
+      "description": "What the image shows and what the meme means culturally."
+    },
+    "use_cases": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "avoid": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "humour": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "tone": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "era": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "composition_type": {
+      "enum": [
+        "macro",
+        "reaction",
+        "comparison",
+        "multi-panel",
+        "labels",
+        "comic",
+        "poster",
+        "other"
+      ]
+    },
+    "imgflip_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sources": {
+      "type": "object",
+      "properties": {
+        "image_url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "page_url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provider": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "alternates": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "attribution": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "license": {
+      "type": "string",
+      "description": "Known licence, or 'unknown'."
+    },
+    "dimensions": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        },
+        "aspect_ratio": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "typography": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Preferred text style and any convention worth keeping."
+    },
+    "layouts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "regions"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "provisional",
+              "validated"
+            ],
+            "description": "validated: a rendered result on the bound image was viewed and judged correct."
+          },
+          "image_sha256": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "aspect_ratio": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": {
+            "type": "string"
+          },
+          "regions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": [
+                "x",
+                "y",
+                "w",
+                "h"
+              ],
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "w": {
+                  "type": "number",
+                  "maximum": 1,
+                  "exclusiveMinimum": 0
+                },
+                "h": {
+                  "type": "number",
+                  "maximum": 1,
+                  "exclusiveMinimum": 0
+                },
+                "space": {
+                  "enum": [
+                    "image",
+                    "canvas",
+                    "top",
+                    "bottom",
+                    "left",
+                    "right"
+                  ],
+                  "default": "image",
+                  "description": "Coordinate space of region."
+                },
+                "style": {
+                  "enum": [
+                    "macro",
+                    "caption",
+                    "label",
+                    "comic",
+                    "poster-title",
+                    "poster-subtitle",
+                    "plain"
+                  ],
+                  "default": "caption"
+                },
+                "font": {
+                  "type": "string",
+                  "description": "Bundled alias, installed font file stem or absolute path."
+                },
+                "fill": {
+                  "type": "string",
+                  "description": "CSS-style colour: #rgb, #rrggbb or a colour word"
+                },
+                "stroke": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "color": {
+                      "type": "string",
+                      "description": "CSS-style colour: #rgb, #rrggbb or a colour word"
+                    },
+                    "width": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 0.3
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "width is a fraction of the font size."
+                },
+                "shadow": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "color": {
+                      "type": "string",
+                      "description": "CSS-style colour: #rgb, #rrggbb or a colour word"
+                    },
+                    "dx": {
+                      "type": "number",
+                      "minimum": -1,
+                      "maximum": 1
+                    },
+                    "dy": {
+                      "type": "number",
+                      "minimum": -1,
+                      "maximum": 1
+                    },
+                    "blur": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "opacity": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "background": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "color": {
+                      "type": "string",
+                      "description": "CSS-style colour: #rgb, #rrggbb or a colour word"
+                    },
+                    "opacity": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "padding": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 2
+                    },
+                    "radius": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 2
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "Block behind the text; padding and radius are fractions of the font size."
+                },
+                "align": {
+                  "enum": [
+                    "left",
+                    "center",
+                    "right"
+                  ],
+                  "default": "center"
+                },
+                "valign": {
+                  "enum": [
+                    "top",
+                    "middle",
+                    "bottom"
+                  ],
+                  "default": "middle"
+                },
+                "line_spacing": {
+                  "type": "number",
+                  "minimum": 0.7,
+                  "maximum": 3
+                },
+                "max_font_size": {
+                  "type": "number",
+                  "maximum": 1,
+                  "exclusiveMinimum": 0
+                },
+                "min_font_size": {
+                  "type": "number",
+                  "maximum": 1,
+                  "exclusiveMinimum": 0
+                },
+                "font_size": {
+                  "type": "number",
+                  "maximum": 1,
+                  "exclusiveMinimum": 0,
+                  "description": "Fixed size; disables automatic sizing."
+                },
+                "band_font_size": {
+                  "type": "number",
+                  "maximum": 1,
+                  "exclusiveMinimum": 0
+                },
+                "padding": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 0.3
+                },
+                "transform": {
+                  "enum": [
+                    "none",
+                    "upper",
+                    "lower"
+                  ],
+                  "description": "Presentation only; the stored text keeps its wording."
+                },
+                "hint": {
+                  "type": "string",
+                  "description": "What belongs in this region."
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "order": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "canvas": {
+            "type": "object"
+          },
+          "protected": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "x",
+                "y",
+                "w",
+                "h"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "space": {
+                  "enum": [
+                    "image",
+                    "canvas",
+                    "top",
+                    "bottom",
+                    "left",
+                    "right"
+                  ]
+                },
+                "x": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "w": {
+                  "type": "number",
+                  "maximum": 1,
+                  "exclusiveMinimum": 0
+                },
+                "h": {
+                  "type": "number",
+                  "maximum": 1,
+                  "exclusiveMinimum": 0
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "notes": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "last_retrieved": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "cached_image": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "notes": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "additionalProperties": false
+}
