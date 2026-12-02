@@ -37,6 +37,9 @@ _PAGE = """<!doctype html>
   p.hint { margin: 0 0 18px; color: var(--muted); }
   kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font: inherit; }
   .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .grid.history { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+  .grid.history img { max-height: 30vh; }
+  h2 { font-size: 16px; margin: 32px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
   figure { margin: 0; background: var(--card); border: 1px solid var(--line);
            border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
   figure:focus-within, figure.done { border-color: var(--accent); }
@@ -58,10 +61,13 @@ _PAGE = """<!doctype html>
 </head>
 <body>
 <h1>__TITLE__</h1>
-<p class="hint">Click an image or press <kbd>1</kbd>-<kbd>__COUNT__</kbd> to copy it to the clipboard.</p>
+<p class="hint">Click an image or press <kbd>1</kbd>-<kbd>__COUNT__</kbd> to copy it to the clipboard.
+A copied image has no file name, so apps label a pasted one "image.png"; drag the image out
+of the page, or use Save as, to keep its file name.</p>
 <div class="grid">
 __CARDS__
 </div>
+__HISTORY__
 <script>
 const items = __DATA__;
 async function pngBlob(img) {
@@ -79,6 +85,16 @@ function say(card, text, bad) {
 // PNG blobs are prepared at load time, so a click writes to the clipboard at once.
 const blobs = [];
 window.addEventListener('load', () => {
+  // Each image is embedded once; the Save link reuses its data URI.
+  document.querySelectorAll('figure').forEach(card => {
+    const img = card.querySelector('img');
+    card.querySelector('a.save').href = img.src;
+    // Chrome turns DownloadURL into a file with this name when the image is dragged out.
+    img.addEventListener('dragstart', e => {
+      const type = img.src.slice(5, img.src.indexOf(';'));
+      e.dataTransfer.setData('DownloadURL', type + ':' + img.dataset.filename + ':' + img.src);
+    });
+  });
   document.querySelectorAll('figure img').forEach((img, i) => {
     const prepare = () => pngBlob(img).then(b => { blobs[i] = b; }).catch(() => {});
     if (img.complete && img.naturalWidth) prepare(); else img.addEventListener('load', prepare);
@@ -104,7 +120,7 @@ async function copyPath(index) {
 document.addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const n = parseInt(e.key, 10);
-  if (n >= 1 && n <= items.length) copyImage(n - 1);
+  if (n >= 1 && n <= __COUNT__) copyImage(n - 1);
 });
 </script>
 </body>
@@ -112,14 +128,14 @@ document.addEventListener('keydown', e => {
 """
 
 _CARD = """<figure id="card-{i}">
-  <div class="shot" onclick="copyImage({i})" title="Click to copy"><img src="{src}" alt="{alt}"></div>
+  <div class="shot" onclick="copyImage({i})" title="Click to copy, or drag out as a file"><img src="{src}" alt="{alt}" data-filename="{filename}"></div>
   <figcaption>
-    <div class="label">{n}. {label}</div>
+    <div class="label">{label}</div>
     <div class="path">{path}</div>
     <div class="row">
       <button class="primary" onclick="copyImage({i})">Copy image</button>
       <button onclick="copyPath({i})">Copy path</button>
-      <a class="btn" href="{src}" download="{filename}">Save as</a>
+      <a class="btn save" download="{filename}">Save as</a>
     </div>
     <div class="status" role="status"></div>
   </figcaption>
@@ -139,41 +155,103 @@ def _label_for(image: Path) -> str:
     return image.stem
 
 
+def _card(i: int, raw: Path, label: str) -> tuple[str, dict]:
+    image = Path(raw).expanduser().resolve()
+    try:
+        blob = image.read_bytes()
+    except OSError as exc:
+        raise InvalidImage(f"cannot read {image}: {exc}") from exc
+    fmt = sniff(blob)
+    if fmt is None:
+        raise InvalidImage(f"{image} is not a JPEG, PNG, GIF or WebP image")
+    src = f"data:{_MIME[fmt]};base64,{base64.b64encode(blob).decode('ascii')}"
+    card = _CARD.format(i=i, src=src, alt=html.escape(label, quote=True),
+                        label=html.escape(label), path=html.escape(str(image)),
+                        filename=html.escape(image.name, quote=True))
+    return card, {"path": str(image)}
+
+
 def build(images: list[Path], labels: list[str] | None = None, title: str = "Meme variants",
-          session: str | None = None, out: Path | None = None) -> Path:
-    """Write the gallery page and return its path."""
+          session: str | None = None, out: Path | None = None,
+          history: list[Path] | None = None, keep: int = 20) -> Path:
+    """Write the gallery page and return its path.
+
+    `images` are this request's results, numbered for the keyboard shortcuts.
+    `history` holds earlier results, shown below them newest first. Unreadable
+    history files are skipped. Only the newest `keep` generated pages are kept.
+    """
     if not images:
         raise InvalidImage("a gallery needs at least one image")
     cards, data = [], []
     for i, raw in enumerate(images):
-        image = Path(raw).expanduser().resolve()
+        label = labels[i] if labels and i < len(labels) and labels[i] else _label_for(Path(raw))
+        card, item = _card(i, raw, f"{i + 1}. {label}")
+        cards.append(card)
+        data.append(item)
+    current = {Path(p).expanduser().resolve() for p in images}
+    past = []
+    for raw in history or []:
+        if Path(raw).expanduser().resolve() in current:
+            continue
         try:
-            blob = image.read_bytes()
-        except OSError as exc:
-            raise InvalidImage(f"cannot read {image}: {exc}") from exc
-        fmt = sniff(blob)
-        if fmt is None:
-            raise InvalidImage(f"{image} is not a JPEG, PNG, GIF or WebP image")
-        label = labels[i] if labels and i < len(labels) and labels[i] else _label_for(image)
-        src = f"data:{_MIME[fmt]};base64,{base64.b64encode(blob).decode('ascii')}"
-        cards.append(_CARD.format(i=i, n=i + 1, src=src, alt=html.escape(label, quote=True),
-                                  label=html.escape(label), path=html.escape(str(image)),
-                                  filename=html.escape(image.name, quote=True)))
-        data.append({"path": str(image)})
+            card, item = _card(len(data), raw, _label_for(Path(raw)))
+        except InvalidImage:
+            continue
+        past.append(card)
+        data.append(item)
+    history_html = ("<h2>Earlier memes</h2>\n<div class=\"grid history\">\n"
+                    + "\n".join(past) + "\n</div>") if past else ""
     page = (_PAGE.replace("__TITLE__", html.escape(title))
             .replace("__COUNT__", str(len(images)))
             .replace("__CARDS__", "\n".join(cards))
+            .replace("__HISTORY__", history_html)
             .replace("__DATA__", json.dumps(data).replace("</", "<\\/")))
     if out is None:
-        stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-        out = paths.state_dir() / "galleries" / f"{slugify(session or 'default', 40, 'default')}-{stamp}.html"
+        folder = paths.state_dir() / "galleries"
+        while True:  # microseconds keep names unique and in creation order
+            stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+            out = folder / f"{slugify(session or 'default', 40, 'default')}-{stamp}.html"
+            if not out.exists():
+                break
+        atomic_write_text(Path(out), page)
+        _prune(folder, keep, Path(out))
+        return Path(out)
     atomic_write_text(Path(out), page)
     return Path(out)
 
 
-def open_in_browser(page: Path) -> bool:
+def _prune(folder: Path, keep: int, current: Path) -> None:
+    """Delete generated pages beyond the newest `keep`; never the current one."""
+    # The name ends in a YYYYmmdd-HHMMSS-ffffff stamp; it orders pages whose mtimes tie.
+    pages = sorted(folder.glob("*.html"), key=lambda p: (p.stat().st_mtime_ns, p.stem[-22:]),
+                   reverse=True)
+    for old in pages[max(keep, 1):]:
+        if old != current:
+            old.unlink(missing_ok=True)
+
+
+# webbrowser names that start Google Chrome or Chromium, tried in order.
+_CHROME_NAMES = ("google-chrome", "chrome", "chromium", "chromium-browser")
+
+
+def open_in_browser(page: Path, browser: str | None = "chrome") -> str | None:
+    """Open the page in a new tab and return the browser used, or None.
+
+    `browser` is "chrome" (Chrome or Chromium), "default" (the system default),
+    or any name the webbrowser module knows, such as "firefox". When the
+    requested browser cannot be started, the system default opens the page.
+    """
     import webbrowser
+    uri = page.resolve().as_uri()
+    wanted = (browser or "default").strip().lower()
+    names = _CHROME_NAMES if wanted == "chrome" else () if wanted == "default" else (wanted,)
+    for name in names:
+        try:
+            if webbrowser.get(name).open_new_tab(uri):
+                return name
+        except Exception:  # not installed, or failed to start
+            continue
     try:
-        return bool(webbrowser.open(page.resolve().as_uri()))
+        return "default" if webbrowser.open_new_tab(uri) else None
     except Exception:  # no browser, headless session
-        return False
+        return None

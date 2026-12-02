@@ -33,7 +33,7 @@ def choose_format(cfg: dict, plan: dict, override: str | None, output: str | Non
 def default_stem(plan: dict) -> str:
     template = slugify(plan.get("template_id") or "custom", 32, "custom")
     words = " ".join(str(layer.get("text", "")) for layer in plan.get("layers") or [])
-    return f"{dt.date.today():%Y%m%d}-{template}-{slugify(words, 40, 'meme')}"
+    return f"{dt.datetime.now():%Y%m%d-%H%M%S}-{template}-{slugify(words, 40, 'meme')}"
 
 
 def reserve(cfg: dict, plan: dict, fmt: str, output: str | None, replace: str | None) -> Path:
@@ -108,6 +108,21 @@ def record(session: str | None, image_path: Path, sidecar: Path | None, plan: di
 
 def history(session: str | None) -> list[dict]:
     return read_json(_session_file(session), {"history": []})["history"]
+
+
+def all_history() -> list[dict]:
+    """Results of every session, newest first, one entry per existing output file."""
+    entries = []
+    for file in (paths.state_dir() / "sessions").glob("*.json"):
+        entries.extend(read_json(file, {"history": []}).get("history", []))
+    entries.sort(key=lambda e: e.get("created") or "", reverse=True)
+    seen, out = set(), []
+    for entry in entries:
+        path = entry.get("output")
+        if path and path not in seen and Path(path).is_file():
+            seen.add(path)
+            out.append(entry)
+    return out
 
 
 def draft_path(session: str | None, suffix: str = "draft") -> Path:

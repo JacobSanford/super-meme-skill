@@ -32,8 +32,13 @@ preferences:               # read by Claude; set only on the user's explicit req
   tone: null               # e.g. deadpan, dry, absurd
   era: any                 # any | classic | contemporary
   obscurity: balanced      # mainstream | balanced | obscure
-  variants: 1
+  variants: 4              # alternatives rendered per request, each a different template or reading
   gallery: variants        # never | variants (page when several images) | always
+
+viewer:
+  browser: chrome          # chrome (Chrome or Chromium) | default | a webbrowser name, e.g. firefox;
+                           # the system default opens the page when this one cannot start
+  history: 24              # earlier memes shown below the new ones on the gallery page; 0 for none
 
 discovery:
   providers: [registry, imgflip, knowyourmeme, web, browser]

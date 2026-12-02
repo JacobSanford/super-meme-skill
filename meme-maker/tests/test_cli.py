@@ -240,20 +240,53 @@ def test_slugs_and_reserved_names(tmp_path):
 def test_gallery_page_embeds_images_and_escapes_text(cli, image_file, texts, tmp_path, monkeypatch):
     import webbrowser
     opened = []
-    monkeypatch.setattr(webbrowser, "open", lambda url: opened.append(url) or True)
+
+    class Controller:
+        def __init__(self, name):
+            self.name = name
+
+        def open_new_tab(self, url):
+            opened.append((self.name, url))
+            return True
+
+    def fake_get(name):
+        if name in ("chromium", "firefox"):
+            return Controller(name)
+        raise webbrowser.Error(name)
+
+    monkeypatch.setattr(webbrowser, "get", fake_get)
+    monkeypatch.setattr(webbrowser, "open_new_tab", Controller("default").open_new_tab)
     out = tmp_path / "o"
     files = [render(cli, image_file(), texts({"top": word}), out, "--session", "g")[1]["output"]
              for word in ("one", "two")]
     status, result = cli("gallery", "--session", "g", "--label", "<b>First</b> & co")
     assert status == 0 and result["images"] == files and result["opened"] is True
-    assert opened == [result["url"]] and result["url"].startswith("file://")
+    # Chrome is the default; google-chrome is missing here, so Chromium opens the tab.
+    assert result["browser"] == "chromium"
+    assert opened == [("chromium", result["url"])] and result["url"].startswith("file://")
+    assert cli("gallery", "--session", "g", "--browser", "firefox")[1]["browser"] == "firefox"
+    assert cli("gallery", "--session", "g", "--browser", "lynx")[1]["browser"] == "default"
+    del opened[1:]
     page = Path(result["page"]).read_text()
-    assert page.count("data:image/png;base64,") == 4  # img and save link per image
+    assert page.count("data:image/png;base64,") == 2  # each image embedded once
+    assert "Earlier memes" not in page  # both results are new, so no history
     assert "&lt;b&gt;First&lt;/b&gt; &amp; co" in page and "<b>First</b>" not in page
     assert "http://" not in page and "https://" not in page  # nothing loads from the network
     status, result = cli("gallery", files[0], "--no-open", "--out", tmp_path / "one.html")
     assert status == 0 and result["opened"] is False and len(opened) == 1
+    assert result["history"] == [files[1]]  # earlier results go below the new one
+    page = Path(result["page"]).read_text()
+    assert "Earlier memes" in page and page.count("data:image/png;base64,") == 2
+    assert page.index(Path(files[0]).name) < page.index("Earlier memes") < page.index(Path(files[1]).name)
+    assert cli("gallery", files[0], "--no-open", "--history", "0")[1]["history"] == []
     bogus = tmp_path / "x.png"
     bogus.write_text("nope")
     assert cli("gallery", bogus, "--no-open")[0] == 1
     assert cli("gallery", "--session", "empty", "--no-open")[1]["error"]["code"] == "no_images"
+
+
+def test_gallery_keeps_only_newest_pages(cli, image_file, texts, tmp_path):
+    from memelib import gallery
+    image = render(cli, image_file(), texts({"top": "one"}), tmp_path / "o", "--session", "p")[1]["output"]
+    pages = [gallery.build([Path(image)], session="p", keep=2) for _ in range(4)]
+    assert [p.exists() for p in pages] == [False, False, True, True]

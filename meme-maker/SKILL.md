@@ -69,6 +69,12 @@ Pass `--session "${CLAUDE_SESSION_ID}"` on every `render`, `regenerate`, `last`,
    Anything else: write a plan JSON and run `"$MEME" render PLAN.json`.
    See [references/composition.md](references/composition.md) and
    [references/typography.md](references/typography.md).
+   Render `preferences.variants` alternatives (four by default), each to its own
+   file, unless the user asked for a different number or for one image. Each
+   alternative uses a different template, still or reading of the joke; take
+   them from the top of your candidate ranking. When fewer strong candidates
+   exist, render the ones that fit and say how many fell short. The user's
+   verbatim caption stays the same in every alternative.
 7. **Check.** Exit status 2 means validation failed and nothing was saved; the
    JSON lists errors and a `draft` image. Fix the plan and render again. On
    success, Read the output image and judge legibility, contrast, balance, panel
@@ -80,10 +86,11 @@ Pass `--session "${CLAUDE_SESSION_ID}"` on every `render`, `regenerate`, `last`,
    entry and run `"$MEME" registry add FILE`. After viewing a good result, mark
    its layout with `"$MEME" registry layout ID FILE --status validated`.
    Schema: [references/registry-schema.md](references/registry-schema.md).
-9. **Reply tersely.**
+9. **Open the gallery** when `preferences.gallery` calls for it (see Gallery).
+10. **Reply tersely.**
 
    ```
-   Created: /home/user/Pictures/Memes/20260101-this-is-fine-example.png
+   Created: /home/user/Pictures/Memes/20260101-091530-this-is-fine-example.png
 
    Template: This Is Fine
    ```
@@ -96,7 +103,8 @@ Pass `--session "${CLAUDE_SESSION_ID}"` on every `render`, `regenerate`, `last`,
 | The user says | Do this |
 |---|---|
 | "three alternatives", `--variants N` | Render N different templates or readings, each to its own file, then open the gallery |
-| "show me options", "a page to copy from", `--gallery` | Render four variants (or `preferences.variants` when above one) and open the gallery |
+| "just one", "a single meme" | Render one image; open the gallery only when `preferences.gallery` is `always` |
+| "show me options", "a page to copy from", `--gallery` | Render `preferences.variants` alternatives (four when that is one) and open the gallery |
 | "deadpan", `--tone` | Steer caption wording and template choice |
 | "classic 2010 style", `--era` | Prefer older macros; use the `macro` style |
 | "obscure", `--obscure` | Search online past the registry; skip the top Imgflip entries |
@@ -115,8 +123,12 @@ When `discovery.auto_select` is false in the context, behave as `--choose`.
 ## Gallery
 
 `"$MEME" gallery --session "${CLAUDE_SESSION_ID}" FILE1 FILE2 …` writes one local
-HTML page with the images and a copy button per image, and opens it in the
-user's browser. Pass the output paths of this request's renders, in order, with
+HTML page with the images and a copy button per image, and opens it in a new
+tab of the browser set in `viewer.browser` (Chrome by default; the system
+default browser when Chrome cannot start). `--browser NAME` overrides it for one
+call. Below the new images the page shows up to `viewer.history`
+(24 by default) earlier memes from every session, newest first; `--history N`
+overrides it. Pass the output paths of this request's renders, in order, with
 one `--label "Template title"` each. The page is self-contained and stays on the
 machine.
 
@@ -131,8 +143,9 @@ When the page opened, the reply lists each `Created:` path and adds
 
 For "make the text smaller", "move the caption above", "change only the bottom
 caption", "same caption, another meme": run `"$MEME" last`, Read the sidecar,
-edit its `plan`, save the edited plan to the work directory and render it. Each
-revision produces a new file. Use `--replace` only when the user asks to
+edit its `plan`, save the edited plan to the work directory and render it. A
+revision changes the one image the user refers to and produces one new file;
+"same caption, another meme" is a new request and gets the usual alternatives. Use `--replace` only when the user asks to
 overwrite. Worked examples: [references/examples.md](references/examples.md).
 
 ## When things fail

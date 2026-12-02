@@ -344,11 +344,19 @@ def cmd_gallery(app, args):
         images = [Path(item["output"]) for item in recent if Path(item["output"]).is_file()]
     if not images:
         raise CliError("no images given and this session has no rendered results", "no_images")
+    limit = args.history if args.history is not None else int(
+        config.get(app.cfg, "viewer.history", 24) or 0)
+    current = {p.expanduser().resolve() for p in images}
+    past = [p for p in (Path(e["output"]) for e in output.all_history())
+            if p.resolve() not in current][:max(limit, 0)]
     page = gallery.build(images, labels=args.label, title=args.title, session=app.session,
-                         out=Path(args.out).expanduser() if args.out else None)
-    opened = False if args.no_open else gallery.open_in_browser(page)
+                         out=Path(args.out).expanduser() if args.out else None, history=past)
+    used = None if args.no_open else gallery.open_in_browser(
+        page, args.browser or config.get(app.cfg, "viewer.browser", "chrome"))
+    opened = used is not None
     result = {"ok": True, "page": str(page), "url": page.resolve().as_uri(),
-              "images": [str(p) for p in images], "opened": opened}
+              "images": [str(p) for p in images], "history": [str(p) for p in past],
+              "opened": opened, "browser": used}
     if not opened and not args.no_open:
         result["note"] = "no browser could be started; give the user the page path"
     return emit(result)
@@ -616,6 +624,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--title", default="Meme variants")
     p.add_argument("--out", help="where to write the HTML page")
     p.add_argument("--no-open", action="store_true", help="write the page without opening it")
+    p.add_argument("--history", type=int, help="earlier results to show below the new ones; "
+                                                "default: the viewer.history setting, 0 for none")
+    p.add_argument("--browser", help="chrome, default, or a webbrowser name such as firefox; "
+                                     "default: the viewer.browser setting")
 
     p = add("fetch", cmd_fetch, "download an image into the cache")
     p.add_argument("url", nargs="?")
