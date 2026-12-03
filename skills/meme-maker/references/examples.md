@@ -83,6 +83,19 @@ caption above), a self-inflicted escalation (Clown Applying Makeup, four steps).
 Changing only font size or position does not count as a variant. Reply with one
 `Created:` and `Template:` pair per file.
 
+### A variant that needs words of its own
+
+Caption supplied: "The deploy pipeline is green". Three alternatives take it
+verbatim. A fourth strong candidate, "0 days without (Lenny, Simpsons)", has a
+sign with a blank. Render the three, then ask:
+
+> "0 days without" needs words for the sign. Use this?
+> Sign: **0 days without** *a failed deploy* (my words)
+> Caption above: **The deploy pipeline is green** (yours, unchanged)
+
+Options: "Use it", "Skip this template". On "Use it", render and add it to the
+gallery. Without an answer, the reply lists three images and the open question.
+
 ## 6. User's photograph
 
 > /meme-maker Use this local photograph and place the caption above it without
