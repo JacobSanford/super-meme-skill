@@ -1,6 +1,6 @@
 {
   "name": "meme-maker",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Find a fitting existing meme or reaction image for a caption or situation and render the text onto it with a local, deterministic renderer.",
   "author": {
     "name": "Jacob Sanford",

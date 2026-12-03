@@ -1,6 +1,6 @@
 [project]
 name = "meme-maker-skill"
-version = "0.1.0"
+version = "0.2.0"
 description = "Deterministic execution layer of the meme-maker Claude Code skill"
 requires-python = ">=3.10"
 license = "MIT"
