@@ -71,14 +71,19 @@ Pass `--session "${CLAUDE_SESSION_ID}"` on every `render`, `regenerate`, `last`,
    of old captions and watermarks, and pick regions from the grid coordinates.
 6. **Compose.** Registry layout or generic layout:
    `"$MEME" render --template ID --texts FILE` or
-   `"$MEME" render --image SHA --layout caption-above --texts FILE`.
+   `"$MEME" render --image SHA --layout overlay-bottom --texts FILE`.
+   For an image without its own layout, put the caption on the image
+   (`overlay-top`, `overlay-bottom`, `macro`, or a plan with a `label` region)
+   when the grid shows a calm area clear of faces and hands; use the white band
+   (`caption-above`, `caption-below`) when the caption would cover the subject.
    Anything else: write a plan JSON and run `"$MEME" render PLAN.json`.
    See [references/composition.md](references/composition.md) and
    [references/typography.md](references/typography.md).
    Render `preferences.variants` alternatives (four by default), each to its own
    file, unless the user asked for a different number or for one image. Each
    alternative uses a different template, still or reading of the joke; take
-   them from the top of your candidate ranking. When fewer strong candidates
+   them from the top of your candidate ranking. Vary the caption style across
+   the set: at most half of the alternatives use a white band. When fewer strong candidates
    exist, render the ones that fit and say how many fell short. The user's
    verbatim caption stays the same in every alternative, unless the user
    approved other wording for one of them.

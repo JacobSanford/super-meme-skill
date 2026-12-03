@@ -24,7 +24,9 @@ Generic layouts:
 | Layout | Regions | Use |
 |---|---|---|
 | `macro` | `top`, `bottom` | Classic image macro, outlined upper-case lettering |
-| `caption-above` | `caption` | Reaction image; white band above sized to the text |
+| `overlay-top` | `caption` | Outlined sentence-case caption on a calm area at the top of the image |
+| `overlay-bottom` | `caption` | Same, at the bottom |
+| `caption-above` | `caption` | White band above the image, sized to the text |
 | `caption-below` | `caption` | Same, band below |
 | `demotivational` | `title`, `subtitle` | Black poster frame, serif title |
 
@@ -126,12 +128,17 @@ at their mean duration. The result JSON adds `frames`, `duration_ms`, `bytes`,
 | Type | Placement |
 |---|---|
 | Classic macro | `macro` layout. Top and bottom lines, upper case, outlined. |
-| Reaction image | `caption-above` (or below). Keep the whole image clear. |
+| Reaction image | `overlay-top` or `overlay-bottom` when the grid shows a calm area there (sky, wall, floor, blur) clear of faces and hands. `caption-above` or `caption-below` when the caption would cover a face, a hand or the detail the joke depends on, or when it runs past about three lines. |
 | Comparison, multi-panel | One region per blank cell, in reading order. Style `caption`. |
 | Object labelling | Style `label` on torsos or objects. One label per subject, close enough that the pairing is obvious, faces protected. |
 | Comic, dialogue | Regions inside existing blank areas (bubbles, signs, boards). Style `comic`. Left to right, top to bottom. |
 | Demotivational | `demotivational` layout. Short title, optional subtitle. |
-| Unknown image | View the grid. Text outside the image is the safe default; put text on the image only where a calm area exists. |
+| Unknown image | View the grid. Put the text on a calm area of the image when one exists; use a band when the frame is busy edge to edge. |
+
+Across the variants of one request, vary the caption style as well as the
+template: at most half of them use a white band, unless the user asked for that
+style or `preferences.style` sets one. Each image still gets a style that suits
+it; when every candidate needs a band, pick other candidates for some slots.
 
 When a caption will not fit: try another valid region, extend the canvas, choose
 another template, and only then ask the user about shortening.
@@ -177,6 +184,7 @@ Edit the plan and render it again:
 | Request | Edit |
 |---|---|
 | Make the text smaller | lower `max_font_size`, or set `font_size` |
+| Put the caption on the image | drop `canvas.extend`, set layer `space` to `image`, style `label`, region on a calm area |
 | Move the caption above the image | set `canvas.extend.top` to `"auto"`, layer `space` to `top`, region to the full band |
 | Change only the bottom caption | replace that layer's `text` |
 | Same caption, another meme | new template, same texts |

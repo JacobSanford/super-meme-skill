@@ -322,3 +322,12 @@ def test_grid_and_debug_overlay(cfg, cached):
     image, report, _ = run(cfg, entry, plan)
     assert rendering.debug_overlay(image, report).size == image.size
     json.dumps(report)  # the report is plain data
+
+
+@pytest.mark.parametrize("layout", ["overlay-top", "overlay-bottom"])
+def test_overlay_layouts_keep_the_canvas_and_outline_the_text(cfg, cached, layout):
+    entry = cached()
+    result, report, findings = run(cfg, entry, generic(entry, layout, {"caption": "On the image"}))
+    assert not findings["errors"]
+    assert report["canvas"]["extend_px"] == {"top": 0, "bottom": 0, "left": 0, "right": 0}
+    assert report["layers"][0]["style"] == "label"

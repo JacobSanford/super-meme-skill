@@ -13,9 +13,10 @@
 | `plain` | Lato Regular | Dark | Small print, attributions |
 
 Match the style to the template's convention. Outlined upper-case lettering
-suits old image macros; most templates since about 2016 use plain sentence-case
-text beside or above the image. Applying macro lettering to everything is the
-most common way to make a meme look wrong.
+suits old image macros; templates since about 2016 use sentence-case text, either
+outlined on the image (`label`) or dark on a white band (`caption`). A set of
+variants that all share one lettering style looks machine-made, whichever style
+it is.
 
 ## Case
 

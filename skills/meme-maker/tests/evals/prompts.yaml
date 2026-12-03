@@ -43,7 +43,8 @@
   prompt: "Give me three deadpan alternatives about production deployments on Friday afternoon."
   input_style: variants and tone
   expect: {files: 3, distinct_templates: 3, tone: deadpan}
-  bad_outcome: Three renders of one template with different font sizes.
+  expect_styles: {white_band_at_most: 1}
+  bad_outcome: Three renders of one template with different font sizes, or three white-band captions.
 
 - id: local-photo
   prompt: "Use this local photograph and place the caption above it without covering the image. Caption: Monday."

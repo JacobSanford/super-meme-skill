@@ -17,17 +17,27 @@ GENERIC_LAYOUTS = {
                        "valign": "bottom"},
         },
     },
+    "overlay-top": {
+        "type": "reaction",
+        "regions": {"caption": {"x": 0.04, "y": 0.025, "w": 0.92, "h": 0.24, "style": "label",
+                                "valign": "top"}},
+    },
+    "overlay-bottom": {
+        "type": "reaction",
+        "regions": {"caption": {"x": 0.04, "y": 0.735, "w": 0.92, "h": 0.24, "style": "label",
+                                "valign": "bottom"}},
+    },
     "caption-above": {
         "type": "reaction",
         "canvas": {"extend": {"top": "auto"}, "background": "#ffffff"},
         "regions": {"caption": {"space": "top", "x": 0.03, "y": 0, "w": 0.94, "h": 1,
-                                "style": "caption", "padding": 0.04}},
+                                "style": "caption", "padding": 0.025}},
     },
     "caption-below": {
         "type": "reaction",
         "canvas": {"extend": {"bottom": "auto"}, "background": "#ffffff"},
         "regions": {"caption": {"space": "bottom", "x": 0.03, "y": 0, "w": 0.94, "h": 1,
-                                "style": "caption", "padding": 0.04}},
+                                "style": "caption", "padding": 0.025}},
     },
     "demotivational": {
         "type": "poster",

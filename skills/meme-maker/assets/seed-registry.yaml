@@ -154,7 +154,7 @@ templates:
       type: reaction
       canvas: {extend: {top: auto}, background: "#ffffff"}
       regions:
-        caption: {space: top, x: 0.03, y: 0, w: 0.94, h: 1, style: caption, padding: 0.06, hint: the situation being calmly ignored}
+        caption: {space: top, x: 0.03, y: 0, w: 0.94, h: 1, style: caption, padding: 0.04, hint: the situation being calmly ignored}
 
 - id: expanding-brain
   name: Expanding Brain
@@ -317,7 +317,7 @@ templates:
       type: reaction
       canvas: {extend: {top: auto}, background: "#ffffff"}
       regions:
-        caption: {space: top, x: 0.03, y: 0, w: 0.94, h: 1, style: caption, padding: 0.04}
+        caption: {space: top, x: 0.03, y: 0, w: 0.94, h: 1, style: caption, padding: 0.025}
 
 - id: monkey-puppet
   name: Monkey Puppet
@@ -346,7 +346,7 @@ templates:
       type: reaction
       canvas: {extend: {top: auto}, background: "#ffffff"}
       regions:
-        caption: {space: top, x: 0.03, y: 0, w: 0.94, h: 1, style: caption, padding: 0.04}
+        caption: {space: top, x: 0.03, y: 0, w: 0.94, h: 1, style: caption, padding: 0.025}
 
 - id: surprised-pikachu
   name: Surprised Pikachu

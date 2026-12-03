@@ -31,7 +31,7 @@ STYLES = {
     "macro": {"fill": "#ffffff", "stroke": {"color": "#000000", "width": 0.07},
               "max_font_size": 0.13, "line_spacing": 1.0, "transform": "upper"},
     "caption": {"fill": "#111111", "max_font_size": 0.075, "line_spacing": 1.12,
-                "band_font_size": 0.062},
+                "band_font_size": 0.052},
     "label": {"fill": "#ffffff", "stroke": {"color": "#000000", "width": 0.09},
               "max_font_size": 0.075, "line_spacing": 1.05},
     "comic": {"fill": "#111111", "max_font_size": 0.06, "line_spacing": 1.08},
