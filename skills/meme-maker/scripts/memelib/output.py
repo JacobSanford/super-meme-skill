@@ -118,8 +118,9 @@ def record(session: str | None, image_path: Path, sidecar: Path | None, plan: di
     data["history"].append({
         "created": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
         "output": str(image_path), "sidecar": str(sidecar) if sidecar else None,
-        "template_id": plan.get("template_id")})
-    data["history"] = data["history"][-50:]
+        "template_id": plan.get("template_id"),
+        "source_sha256": (plan.get("source") or {}).get("sha256")})
+    data["history"] = data["history"][-500:]
     write_json(file, data)
 
 
@@ -140,6 +141,41 @@ def all_history() -> list[dict]:
             seen.add(path)
             out.append(entry)
     return out
+
+
+def usage(days: int, templates_by_image: dict[str, str] | None = None) -> list[dict]:
+    """Renders per template over the last `days` days, most used first.
+
+    Counts each output file once, across every session; a corrected render that
+    replaced its file counts as one use. A render made from a bare image is
+    counted under the template that owns that image hash in templates_by_image,
+    or under `image:<hash prefix>` when the image belongs to no template.
+    """
+    owners = templates_by_image or {}
+
+    def template_of(entry: dict) -> str | None:
+        sha = entry.get("source_sha256")
+        return entry.get("template_id") or owners.get(sha) or (f"image:{sha[:12]}" if sha else None)
+
+    since = dt.datetime.now().astimezone() - dt.timedelta(days=days)
+
+    def recent(entry: dict) -> bool:
+        try:
+            return dt.datetime.fromisoformat(entry["created"]) >= since
+        except (KeyError, TypeError, ValueError):
+            return False
+    latest: dict[str, dict] = {}
+    for file in (paths.state_dir() / "sessions").glob("*.json"):
+        for entry in read_json(file, {"history": []}).get("history", []):
+            if entry.get("output") and template_of(entry) and recent(entry):
+                latest[entry["output"]] = entry
+    counts: dict[str, dict] = {}
+    for entry in latest.values():
+        tid = template_of(entry)
+        item = counts.setdefault(tid, {"template_id": tid, "uses": 0, "last_used": ""})
+        item["uses"] += 1
+        item["last_used"] = max(item["last_used"], entry["created"][:10])
+    return sorted(counts.values(), key=lambda i: (-i["uses"], i["last_used"], i["template_id"]))
 
 
 def draft_path(session: str | None, suffix: str = "draft") -> Path:

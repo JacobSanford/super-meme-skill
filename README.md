@@ -83,6 +83,8 @@ Common ones:
 | Key | Default | Effect |
 |---|---|---|
 | `preferences.variants` | `4` | Images per request |
+| `preferences.wildcard` | `true` | With three or more images, one is an unexpected pick |
+| `discovery.novelty_days` | `30` | Window for counting template use; recently used templates rank lower |
 | `preferences.gallery` | `variants` | Open the page: `never`, `variants`, `always` |
 | `viewer.browser` | `chrome` | `chrome`, `default`, or a browser such as `firefox` |
 | `output.directory` | `~/Pictures/Memes` | Where images are saved |

@@ -347,3 +347,20 @@ def test_animated_render_regenerate_and_gallery(cli, image_file, texts, tmp_path
 def test_animated_flag_on_a_still_is_reported(cli, image_file, texts, tmp_path):
     status, result = render(cli, image_file(), texts({"top": "still here", "bottom": "every frame"}), tmp_path / "out", "--animated")
     assert status == 2 and result["errors"][0]["code"] == "static_source"
+
+
+def test_usage_counts_each_output_once_within_the_window(cli, image_file, texts, tmp_path, home):
+    out = tmp_path / "o"
+    first = render(cli, image_file(), texts({"top": "one"}), out, "--session", "a")[1]
+    render(cli, image_file(), texts({"top": "one, corrected"}), out, "--session", "a",
+           "--replace", first["output"])
+    render(cli, image_file(), texts({"top": "two"}), out, "--session", "b")
+    session = home / "state" / "sessions" / "old.json"
+    session.write_text(json.dumps({"history": [
+        {"created": "2020-01-01T10:00:00+00:00", "output": "/gone/old.png",
+         "template_id": "drake-hotline-bling"}]}))
+    status, result = cli("usage", "--days", 30)
+    assert status == 0
+    assert [(t["uses"], t["template_id"][:6]) for t in result["templates"]] == [(2, "image:")]
+    assert cli("context")[1]["recent_templates"] == result["templates"]
+    assert cli("usage", "--days", 5000)[1]["templates"][-1]["template_id"] == "drake-hotline-bling"

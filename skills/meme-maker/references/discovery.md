@@ -62,11 +62,18 @@ specified the template or a registry entry is an obvious fit.
 
 | Weight (default) | Criterion | Kind |
 |---|---|---|
-| 40 % | Comedic and semantic fit | judgement |
-| 25 % | Conventional usage matches the joke | judgement, checked against sources |
+| 35 % | Comedic and semantic fit | judgement |
+| 20 % | Conventional usage matches the joke | judgement, checked against sources |
 | 15 % | Composition suits the caption's length and slots | judgement, partly measured (box count, size) |
 | 10 % | Recognizability for the audience | judgement |
 | 10 % | Source image quality | measured (dimensions, format) plus viewing |
+| 10 % | Novelty for this user | measured: `recent_templates` in the context |
+
+`recent_templates` lists each template rendered in the last
+`discovery.novelty_days` days with `uses` and `last_used`
+(`"$MEME" usage --days N` shows any window). A template absent from the list
+scores full novelty; one use scores half; three or more score zero. A template
+the user requested by name is exempt.
 
 The weights come from `ranking_weights` in the context. Scores are a reasoning
 aid: they are heuristic, and only size, format, hash and box count are measured.

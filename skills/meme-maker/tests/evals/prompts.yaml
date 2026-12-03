@@ -44,6 +44,7 @@
   input_style: variants and tone
   expect: {files: 3, distinct_templates: 3, tone: deadpan}
   expect_styles: {white_band_at_most: 1}
+  expect_set: {distinct_structures: 3, wildcards: 1, wildcard_labelled: true}
   bad_outcome: Three renders of one template with different font sizes, or three white-band captions.
 
 - id: local-photo

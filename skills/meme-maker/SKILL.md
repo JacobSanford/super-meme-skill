@@ -61,7 +61,8 @@ Pass `--session "${CLAUDE_SESSION_ID}"` on every `render`, `regenerate`, `last`,
    matches well: those variants use templates absent from the registry, so the
    registry keeps growing. Skip this offline or for a template the user
    specified, and say so when no fresh template fits. Weigh three
-   to eight candidates internally with the `ranking_weights` from the context.
+   to eight candidates internally with the `ranking_weights` from the context;
+   the `novelty` weight favours templates absent from `recent_templates` there.
    Details and the provider fallback order: [references/discovery.md](references/discovery.md).
 4. **Get the image.** `"$MEME" fetch --template ID` for registry templates,
    `"$MEME" fetch URL --page PAGE_URL --provider NAME` for discovered ones,
@@ -83,7 +84,10 @@ Pass `--session "${CLAUDE_SESSION_ID}"` on every `render`, `regenerate`, `last`,
    file, unless the user asked for a different number or for one image. Each
    alternative uses a different template, still or reading of the joke; take
    them from the top of your candidate ranking. Vary the caption style across
-   the set: at most half of the alternatives use a white band. When fewer strong candidates
+   the set: at most half of the alternatives use a white band. Give each
+   alternative a different comedic structure, and with three or more make one a
+   "(wildcard)" when `preferences.wildcard` is true; both rules are in
+   humour-analysis.md. When fewer strong candidates
    exist, render the ones that fit and say how many fell short. The user's
    verbatim caption stays the same in every alternative, unless the user
    approved other wording for one of them.
@@ -191,7 +195,7 @@ default browser when Chrome cannot start). `--browser NAME` overrides it for one
 call. Below the new images the page shows up to `viewer.history`
 (24 by default) earlier memes from every session, newest first; `--history N`
 overrides it. Pass the output paths of this request's renders, in order, with
-one `--label "Template title"` each. The page is self-contained and stays on the
+one `--label "Template title"` each (`"Template title (wildcard)"` for the wildcard). The page is self-contained and stays on the
 machine.
 
 Follow `preferences.gallery` from the context: `variants` opens the page when a

@@ -404,6 +404,25 @@ def cmd_last(app, args):
     return emit({"session": app.session or "default", "history": items})
 
 
+def _novelty_days(app, override=None) -> int:
+    days = override if override is not None else config.get(app.cfg, "discovery.novelty_days", 30)
+    return max(1, int(days or 30))
+
+
+def _usage(app, days: int) -> list[dict]:
+    owners = {}
+    for template in app.registry.all():
+        hashes = [template.get("cached_image")] + [
+            layout.get("image_sha256") for layout in template.get("layouts") or []]
+        owners.update({sha: template["id"] for sha in hashes if sha})
+    return output.usage(days, owners)
+
+
+def cmd_usage(app, args):
+    days = _novelty_days(app, args.days)
+    return emit({"ok": True, "days": days, "templates": _usage(app, days)})
+
+
 def cmd_gallery(app, args):
     images = [Path(p) for p in args.images]
     if not images:
@@ -681,6 +700,7 @@ def cmd_context(app, args):
         "animation": app.cfg["animation"],
         "ffmpeg": media.backend(app.cfg),
         "ranking_weights": app.cfg["ranking_weights"],
+        "recent_templates": _usage(app, _novelty_days(app))[:20],
         "playwright": {"available": ok, "detail": reason},
         "fonts": Fonts(app.cfg).available(),
         "registry_templates": len(app.registry.all()),
@@ -733,6 +753,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub.choices["regenerate"].add_argument("sidecar")
     add("last", cmd_last, "recent results of this session").add_argument(
         "--count", type=int, default=3)
+
+    add("usage", cmd_usage, "how often each template was rendered recently").add_argument(
+        "--days", type=int, help="window in days; default discovery.novelty_days")
 
     p = add("gallery", cmd_gallery, "open a local page showing results with copy buttons")
     p.add_argument("images", nargs="*", help="image files; default: this session's latest results")

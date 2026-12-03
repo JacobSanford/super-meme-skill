@@ -32,6 +32,26 @@ specifics (product, team, tool); they belong in the caption.
 
 These pairings are starting points for search terms. Decide per request.
 
+### Several variants: one structure each
+
+Most jokes fit more than one structure. "The meeting about reducing meetings"
+reads as bureaucratic absurdity, as disbelief and as unintended consequences.
+When a request gets several variants, list the structures the joke supports and
+give each variant a different one, so the set differs in how the joke is told
+as well as in the picture. Two variants share a structure only when the joke
+supports fewer structures than there are variants; say so in the reply.
+
+### The wildcard
+
+When `preferences.wildcard` is true and the request gets three or more variants,
+one variant is a wildcard: a template absent from `recent_templates` that a
+first search would miss, such as an obscure or newly circulating template, an
+unusual still, or a format from outside the usual families (a stock photo, a
+painting, a diagram, a screenshot format). It must still carry the joke; skip
+it and say so when nothing unexpected fits. It may fill the
+`discovery.fresh_variants` slot. Label it "(wildcard)" in the gallery and in
+the reply.
+
 ## 3. Count the roles and beats
 
 - One observation, one reaction: reaction image with a caption.

@@ -33,6 +33,7 @@ preferences:               # read by Claude; set only on the user's explicit req
   era: any                 # any | classic | contemporary
   obscurity: balanced      # mainstream | balanced | obscure
   variants: 4              # alternatives rendered per request, each a different template or reading
+  wildcard: true           # with three or more variants, one is an unexpected, less obvious pick
   gallery: variants        # never | variants (page when several images) | always
 
 viewer:
@@ -45,14 +46,16 @@ discovery:
   effort: normal           # low | normal | high
   auto_select: true        # false: present candidates before rendering
   fresh_variants: 1        # variants that use a template found online and absent from the registry
+  novelty_days: 30         # window for counting how often each template was used
   imgflip_catalogue_ttl_hours: 168
 
 ranking_weights:           # heuristic aid for Claude's candidate comparison
-  semantic_fit: 0.40
-  conventional_usage: 0.25
+  semantic_fit: 0.35
+  conventional_usage: 0.20
   composition: 0.15
   recognizability: 0.10
   image_quality: 0.10
+  novelty: 0.10            # higher for templates absent from recent_templates
 
 network:
   offline: false
