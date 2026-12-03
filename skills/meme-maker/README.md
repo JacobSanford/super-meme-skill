@@ -1,92 +1,20 @@
-# meme-maker
+# meme-maker: internals
 
-A Claude Code skill that turns an ordinary sentence into a meme. Claude picks an
-existing meme or reaction image that fits the joke, and a local Python renderer
-composes the caption and saves the file. It uses existing imagery only; it
-contains no image generator.
+Design notes, security model, tests and troubleshooting. Installation and use
+are in the [repository README](../../README.md).
 
-```text
-/meme-maker When the temporary workaround becomes critical infrastructure.
+## Command line
 
-Created: /home/you/Pictures/Memes/20261202-091530-hide-the-pain-harold-when-the-temporary.png
-
-Template: Hide the Pain Harold
-```
-
-## Install
-
-Requirements: Python 3.10 or newer. [`uv`](https://docs.astral.sh/uv/) is used
-when present; plain `venv` and `pip` otherwise.
+The renderer works without Claude. Every command prints one JSON object.
 
 ```bash
-git clone <this repository> ~/src/super-meme-skill
-ln -s ~/src/super-meme-skill/meme-maker ~/.claude/skills/meme-maker
-```
-
-For one project only, link into `<project>/.claude/skills/meme-maker`.
-
-The first command creates a private environment in
-`$XDG_CACHE_HOME/meme-maker/venv` and installs Pillow, PyYAML, jsonschema and
-fontTools into it. That step needs network access once. The system Python stays
-untouched, and the skill directory receives no files at run time.
-
-Optional browser provider for sites that refuse plain HTTP clients:
-
-```bash
-~/.claude/skills/meme-maker/scripts/meme.py setup browser
-```
-
-This installs Playwright into the private environment and downloads Chromium to
-Playwright's own cache (about 300 MB).
-
-## Use
-
-Explicitly, with `/meme-maker <request>`, or by asking Claude for a meme.
-
-```text
-/meme-maker Make a meme about a Kubernetes cluster that reports everything is healthy while nothing works.
-
-/meme-maker Use Drake:
-Rejected: Maintaining documentation manually
-Preferred: Generating documentation nobody reads
-
-/meme-maker Find an obscure reaction image for: "The meeting to discuss reducing the number of meetings."
-
-/meme-maker Give me three deadpan alternatives about production deployments on Friday afternoon.
-
-/meme-maker Use this local photograph and place the caption above it without covering the image.
-```
-
-Follow-ups work in plain language: "make the text smaller", "move the caption
-above the image", "same caption, another meme", "change only the bottom caption".
-
-Each request renders four alternatives, each with a different template or
-reading. At least one uses a template found online that the registry lacks, and
-that template is added to the registry. The alternatives open on a local gallery
-page in a new Chrome tab. Click an image, or press its number, to copy it to the
-clipboard; drag it out to get a file with its real name. Earlier memes appear
-below the new ones. `meme.py gallery` reopens the page for the session's latest
-results. Ask for "just one" to get a single image. To change the defaults:
-
-```bash
-meme.py config set preferences.variants 1     # one image per request
-meme.py config set preferences.gallery always # page even for a single image
-meme.py config set viewer.browser default     # system default browser
-meme.py config set viewer.history 0           # no earlier memes on the page
-meme.py config set discovery.fresh_variants 0 # every variant may come from the registry
-```
-
-Options are spoken, e.g. "offline", "let me pick", "as JPEG", "no metadata",
-"save to ~/Desktop". `SKILL.md` maps them to behaviour.
-
-### Direct command-line use
-
-```bash
-M=~/.claude/skills/meme-maker/scripts/meme.py
+M=skills/meme-maker/scripts/meme.py      # from the repository root
 $M registry list --ids
 $M render --template drake --text "reject=Tabs" --text "prefer=Spaces"
 $M render --image photo.jpg --layout caption-above --text "caption=Monday."
 $M regenerate ~/Pictures/Memes/some-meme.png.json
+$M config set preferences.variants 1
+$M setup browser                          # optional Playwright provider
 $M --help
 ```
 
@@ -106,7 +34,7 @@ Unset XDG variables fall back to `~/.config`, `~/.local/share`, `~/.cache` and
 `MEME_MAKER_HOME=/some/dir` puts everything under one directory.
 
 Settings and their defaults are documented in `assets/default-config.yaml`.
-Change one with `meme.py config set KEY VALUE`, for example:
+Change one with `$M config set KEY VALUE`, for example:
 
 ```bash
 $M config set output.format jpeg
@@ -208,7 +136,7 @@ ignored by the plain downloader.
 ## Tests
 
 ```bash
-cd meme-maker
+cd skills/meme-maker
 uv run --no-project --with pillow --with pyyaml --with jsonschema \
   --with fonttools --with pytest pytest            # unit tests, no network
 uv run --no-project --with pillow --with pyyaml --with jsonschema \
@@ -262,10 +190,11 @@ animated output.
 | Lettering looks unlike Impact | Install Impact (see `references/typography.md`); Anton is the bundled stand-in. |
 | `missing_glyphs` | Install a font that covers the script and add its file stem to `fonts.fallback`. |
 | `text_overflow` | The caption is too long for the region; use a canvas extension or another template. |
-| Skill absent from `/` menu | Check the symlink target contains `SKILL.md`; run `/reload-skills`. |
+| Skill absent from `/` menu | Plugin: check it is enabled in `/plugin`. Manual install: check the symlink target contains `SKILL.md`. Then restart Claude Code. |
 | Stale Imgflip list | `meme.py discover imgflip --refresh`. |
 
 ## Licence
 
-MIT for the skill's code and documentation (see `LICENSE`). Fonts under the SIL
-Open Font License. No meme images are distributed.
+MIT for the code and documentation (see [`LICENSE`](../../LICENSE)). Fonts
+under the SIL Open Font License, texts in `assets/fonts/`. No meme images are
+distributed.

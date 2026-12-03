@@ -1,0 +1,13 @@
+{
+  "name": "meme-maker",
+  "version": "0.1.0",
+  "description": "Find a fitting existing meme or reaction image for a caption or situation and render the text onto it with a local, deterministic renderer.",
+  "author": {
+    "name": "Jacob Sanford",
+    "url": "https://github.com/JacobSanford"
+  },
+  "homepage": "https://github.com/JacobSanford/super-meme-skill",
+  "repository": "https://github.com/JacobSanford/super-meme-skill",
+  "license": "MIT",
+  "keywords": ["meme", "reaction-image", "image", "caption", "skill"]
+}

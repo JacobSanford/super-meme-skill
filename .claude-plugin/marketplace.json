@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "super-meme-skill",
+  "owner": {
+    "name": "Jacob Sanford",
+    "url": "https://github.com/JacobSanford"
+  },
+  "description": "Marketplace for the meme-maker Claude Code skill.",
+  "plugins": [
+    {
+      "name": "meme-maker",
+      "source": "./",
+      "description": "Find a fitting existing meme or reaction image for a caption or situation and render the text onto it with a local, deterministic renderer.",
+      "version": "0.1.0",
+      "author": { "name": "Jacob Sanford", "url": "https://github.com/JacobSanford" },
+      "homepage": "https://github.com/JacobSanford/super-meme-skill",
+      "repository": "https://github.com/JacobSanford/super-meme-skill",
+      "license": "MIT",
+      "category": "creativity",
+      "keywords": ["meme", "reaction-image", "image", "caption"]
+    }
+  ]
+}
