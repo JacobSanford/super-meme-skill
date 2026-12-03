@@ -48,7 +48,22 @@
         "frame": {
           "type": "integer",
           "minimum": 0,
-          "description": "Static frame of an animated source, set once the user accepts flattening."
+          "description": "Static frame of an animated source, set once the user accepts a still."
+        },
+        "clip": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Stretch of an animated source to keep, in seconds.",
+          "properties": {
+            "start": {
+              "type": "number",
+              "minimum": 0
+            },
+            "end": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          }
         }
       },
       "anyOf": [
@@ -428,13 +443,20 @@
           "enum": [
             "png",
             "jpeg",
-            "jpg"
+            "jpg",
+            "gif",
+            "webp",
+            "mp4"
           ]
         },
         "quality": {
           "type": "integer",
           "minimum": 1,
           "maximum": 100
+        },
+        "animated": {
+          "type": "boolean",
+          "description": "Draw the captions on every frame of an animated source and write a gif or webp."
         }
       },
       "additionalProperties": false

@@ -19,7 +19,7 @@ from .fsutil import read_json, slugify, write_json
 from .registry import Registry
 
 IMGFLIP_URL = "https://api.imgflip.com/get_memes"
-_IMAGE_EXT = re.compile(r"\.(?:jpe?g|png|webp|gif)(?:$|[?#])", re.I)
+_IMAGE_EXT = re.compile(r"\.(?:jpe?g|png|webp|gif|mp4|webm)(?:$|[?#])", re.I)
 
 
 def _catalogue_file():
@@ -111,6 +111,12 @@ class _ImageCollector(HTMLParser):
             if key in {"og:image", "og:image:url", "og:image:secure_url", "twitter:image",
                        "twitter:image:src"}:
                 self._add(a.get("content"), key)
+            elif key in {"og:video", "og:video:url", "og:video:secure_url",
+                         "twitter:player:stream"}:
+                self._add(a.get("content"), "video")
+        elif tag in {"video", "source"} and a.get("src"):
+            if tag == "video" or a.get("type", "").lower().startswith("video/"):
+                self._add(a.get("src"), "video")
         elif tag == "link" and a.get("rel", "").lower() == "image_src":
             self._add(a.get("href"), "image_src")
         elif tag == "img":

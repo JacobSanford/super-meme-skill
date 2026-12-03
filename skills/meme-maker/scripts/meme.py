@@ -89,7 +89,7 @@ _bootstrap()
 
 import yaml  # noqa: E402
 
-from memelib import ENGINE_VERSION, browser, config, discover, gallery, output  # noqa: E402
+from memelib import ENGINE_VERSION, browser, config, discover, gallery, media, output  # noqa: E402
 from memelib import plan as planner  # noqa: E402
 from memelib import render as rendering  # noqa: E402
 from memelib import validate  # noqa: E402
@@ -248,15 +248,65 @@ def _summary(report: dict) -> list[dict]:
             for l in report["layers"]]
 
 
+def _encode_animation(app: App, frames: list, motion: dict, fmt: str, plan: dict):
+    """Return (bytes, encoder label). ffmpeg serves mp4 and evenly timed gif."""
+    durations = motion["durations_ms"]
+    quality = (plan.get("output") or {}).get("quality")
+    info = media.backend(app.cfg)
+    even = len(set(durations)) == 1
+    if fmt == "mp4" or (fmt == "gif" and even and info["kind"] != "none"):
+        if info["kind"] == "none":
+            raise output.OutputError(f"mp4 output needs ffmpeg: {info['detail']}")
+        # MP4 has one frame rate; unevenly timed frames play at their mean duration.
+        data = media.encode(app.cfg, frames, sum(durations) / len(durations), motion["loop"],
+                            fmt, int(quality) if quality and fmt == "mp4" else None)
+        return data, f"ffmpeg {info['version']} ({info['kind']})"
+    return rendering.encode_animation(
+        frames, durations, motion["loop"], fmt,
+        int(quality or app.cfg["animation"]["webp_quality"])), "pillow"
+
+
+def _check_video(app: App, target: Path, width: int, height: int, frames: int) -> list[dict]:
+    """Probe a written MP4 and confirm its size and length."""
+    expected = (width + width % 2, height + height % 2)
+    try:
+        facts = media.probe(app.cfg, target, "MP4", count_frames=True)
+    except media.MediaError as exc:
+        return [{"code": "output_corrupt", "layer": None, "message": str(exc)}]
+    if (facts["width"], facts["height"]) != expected or facts["frames"] != frames:
+        return [{"code": "output_corrupt", "layer": None,
+                 "message": f"{target} is {facts['width']}x{facts['height']} with "
+                            f"{facts['frames']} frames, expected {expected} with {frames}"}]
+    return []
+
+
 def render_plan(app: App, plan: dict, args) -> int:
     problems = validate.plan_errors(plan)
     if problems:
         return emit({"ok": False, "stage": "plan", "errors": [
             {"code": "invalid_plan", "layer": None, "message": p} for p in problems]}, 2)
+    if getattr(args, "animated", False):
+        plan.setdefault("output", {})["animated"] = True
+    if getattr(args, "clip", None):
+        found = re.fullmatch(r"(\d+(?:\.\d+)?)?-(\d+(?:\.\d+)?)?", args.clip)
+        if not found or not (found.group(1) or found.group(2)):
+            raise CliError("--clip needs START-END in seconds, such as 1.5-4", "invalid_clip")
+        clip = {}
+        if found.group(1):
+            clip["start"] = float(found.group(1))
+        if found.group(2):
+            clip["end"] = float(found.group(2))
+        plan["source"]["clip"] = clip
+    animated = bool((plan.get("output") or {}).get("animated"))
     source = app.plan_source(plan)
     renderer = rendering.Renderer(app.cfg, Fonts(app.cfg))
     try:
-        image, report = renderer.render(plan, Path(source["path"]))
+        if animated:
+            frames, report = renderer.render_animation(plan, Path(source["path"]))
+            image = frames[0]
+        else:
+            image, report = renderer.render(plan, Path(source["path"]))
+            frames = [image]
     except rendering.RenderError as exc:
         return emit({"ok": False, "stage": "render", "errors": [
             {"code": exc.code, "layer": None, "message": str(exc)}]}, 2)
@@ -277,18 +327,34 @@ def render_plan(app: App, plan: dict, args) -> int:
     try:
         fmt = output.choose_format(app.cfg, plan, args.format, args.replace or args.output)
         quality = int((plan.get("output") or {}).get("quality") or app.cfg["output"]["jpeg_quality"])
-        data = rendering.encode(image, fmt, quality)
+        if animated:
+            data, encoder = _encode_animation(app, frames, report["animation"], fmt, plan)
+            report["animation"]["encoder"] = encoder
+        else:
+            data = rendering.encode(image, fmt, quality)
         target = output.reserve(app.cfg, plan, fmt, args.output, args.replace)
-    except (output.OutputError, rendering.RenderError) as exc:
+    except (output.OutputError, rendering.RenderError, media.MediaError) as exc:
         raise CliError(str(exc), "output_error") from exc
     output.write_image(target, data)
-    broken = validate.check_output(target, report["canvas"]["width"], report["canvas"]["height"])
+    size = (report["canvas"]["width"], report["canvas"]["height"])
+    broken = (_check_video(app, target, *size, len(frames)) if fmt == "mp4"
+              else validate.check_output(target, *size, len(frames)))
     if broken:
         findings["errors"].extend(broken)
         return emit(dict(result, ok=False, errors=findings["errors"], output=str(target)), 2)
     result.update(output=str(target), format=fmt,
                   output_sha256=hashlib.sha256(data).hexdigest(),
                   template_name=(app.registry.get(plan.get("template_id") or "") or {}).get("name"))
+    if animated:
+        shown = rendering.sample_indices(len(frames))
+        preview = output.draft_path(app.session, "frames")
+        rendering.save(rendering.contact_sheet(
+            [frames[i] for i in shown], [f"frame {i}" for i in shown]), preview, "png")
+        result.update(animated=True, frames=len(frames), bytes=len(data),
+                      duration_ms=report["animation"]["duration_ms"],
+                      decoder=report["animation"]["decoder"],
+                      encoder=report["animation"]["encoder"],
+                      preview=str(preview), preview_frames=shown)
     keep = app.cfg["metadata"]["enabled"] and not args.no_metadata
     if keep:
         sidecar = output.write_sidecar(app.cfg, target, data, plan, report, findings, source, fmt)
@@ -328,7 +394,8 @@ def cmd_regenerate(app, args):
         if not captured["identical_to_original"]:
             captured["reproduction_note"] = (
                 "pixels differ from the recorded output; exact reproduction needs the same "
-                "source image, fonts, Pillow and FreeType versions")
+                "source image, fonts, Pillow and FreeType versions, and for animated results "
+                "the same ffmpeg version")
     return emit(captured, status)
 
 
@@ -384,8 +451,8 @@ def cmd_fetch(app, args):
     if template:
         app.registry.record_retrieval(template["id"], entry)
     if entry.get("animated"):
-        entry["warning"] = ("animated image; rendering needs source.frame, and only after the "
-                            "user accepts a static frame")
+        entry["warning"] = ("animated source; render with --animated when the user asked for an "
+                            "animated result, or set source.frame once the user accepts a still")
     return emit(dict(entry, ok=True))
 
 
@@ -401,13 +468,49 @@ def cmd_grid(app, args):
     from PIL import Image
     entry = app.image(args.image)
     target = Path(args.out).expanduser() if args.out else output.draft_path(app.session, "grid")
+    result = {"ok": True, "grid": str(target), "sha256": entry["sha256"],
+              "width": entry["width"], "height": entry["height"],
+              "aspect_ratio": entry["aspect_ratio"], "animated": entry["animated"]}
+    if entry.get("video"):
+        renderer = rendering.Renderer(app.cfg)
+        fps = float(app.cfg["animation"]["fps"])
+        try:
+            if args.frame is None:
+                # Six stills spread over the whole video show what a clip would hold.
+                shots = media.decode(app.cfg, Path(entry["path"]), entry["format"],
+                                     fps=6 / max(entry["duration"], 0.4), max_dimension=640,
+                                     max_frames=6, size=(entry["width"], entry["height"]))
+                step = entry["duration"] / len(shots)
+                times = [round(step * (i + 0.5), 1) for i in range(len(shots))]
+                rendering.save(rendering.contact_sheet(
+                    [rendering.grid_preview(s, max_side=520) for s in shots],
+                    [f"about {t}s" for t in times], max_side=640), target, "png")
+                result.update(duration=entry["duration"], seconds_shown=times,
+                              frame_rate=fps)
+            else:
+                still = renderer.load_source(Path(entry["path"]), args.frame)
+                rendering.save(rendering.grid_preview(still), target, "png")
+        except (media.MediaError, rendering.RenderError) as exc:
+            raise CliError(str(exc), "ffmpeg_failed") from exc
+        return emit(result)
     with Image.open(entry["path"]) as img:
-        if getattr(img, "n_frames", 1) > 1:
-            img.seek(args.frame or 0)
-        rendering.save(rendering.grid_preview(img), target, "png")
-    return emit({"ok": True, "grid": str(target), "sha256": entry["sha256"],
-                 "width": entry["width"], "height": entry["height"],
-                 "aspect_ratio": entry["aspect_ratio"], "animated": entry["animated"]})
+        count = getattr(img, "n_frames", 1)
+        if count > 1 and args.frame is None:
+            # Sampled frames side by side show where the subject moves.
+            shown, tiles = rendering.sample_indices(count), []
+            for index in shown:
+                img.seek(index)
+                tiles.append(rendering.grid_preview(img.convert("RGB"), max_side=520))
+            rendering.save(rendering.contact_sheet(tiles, [f"frame {i}" for i in shown],
+                                                   max_side=640), target, "png")
+            result.update(frames=count, frames_shown=shown)
+        else:
+            if count > 1:
+                if not 0 <= args.frame < count:
+                    raise CliError(f"--frame must be 0..{count - 1}", "invalid_frame")
+                img.seek(args.frame)
+            rendering.save(rendering.grid_preview(img), target, "png")
+    return emit(result)
 
 
 def cmd_discover(app, args):
@@ -452,6 +555,14 @@ def cmd_browse(app, args):
 
 
 def cmd_setup(app, args):
+    if args.component == "ffmpeg":
+        found = media.backend(app.cfg)
+        if found["kind"] == "none":
+            try:
+                found = media.setup(app.cfg)
+            except media.MediaError as exc:
+                raise CliError(str(exc), "setup_failed") from exc
+        return emit({"ok": found["kind"] != "none", "ffmpeg": found})
     python = sys.executable
     uv = shutil.which("uv")
     install = ([uv, "pip", "install", "--quiet", "--python", python, "playwright>=1.45"] if uv
@@ -567,6 +678,8 @@ def cmd_context(app, args):
         "metadata_enabled": app.cfg["metadata"]["enabled"],
         "preferences": app.cfg["preferences"],
         "discovery": app.cfg["discovery"],
+        "animation": app.cfg["animation"],
+        "ffmpeg": media.backend(app.cfg),
         "ranking_weights": app.cfg["ranking_weights"],
         "playwright": {"available": ok, "detail": reason},
         "fonts": Fonts(app.cfg).available(),
@@ -610,7 +723,11 @@ def build_parser() -> argparse.ArgumentParser:
     for q in (p, add("regenerate", cmd_regenerate, "render again from a sidecar")):
         q.add_argument("--output", help="directory, or a new file path")
         q.add_argument("--replace", help="overwrite this existing file (explicit user request only)")
-        q.add_argument("--format", choices=["png", "jpeg", "jpg"])
+        q.add_argument("--format", choices=["png", "jpeg", "jpg", "gif", "webp", "mp4"])
+        q.add_argument("--clip", metavar="START-END",
+                       help="seconds of an animated source to keep, such as 1.5-4")
+        q.add_argument("--animated", action="store_true",
+                       help="keep the motion of an animated source (explicit user request only)")
         q.add_argument("--no-metadata", action="store_true", help="write no sidecar and no history")
         q.add_argument("--debug", action="store_true", help="also write an overlay of regions")
     sub.choices["regenerate"].add_argument("sidecar")
@@ -654,7 +771,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("url")
     p.add_argument("--no-screenshot", action="store_true")
     add("setup", cmd_setup, "install an optional component").add_argument(
-        "component", choices=["browser"])
+        "component", choices=["browser", "ffmpeg"])
 
     p = add("registry", cmd_registry, "inspect and edit the template registry")
     rsub = p.add_subparsers(dest="action", required=True)

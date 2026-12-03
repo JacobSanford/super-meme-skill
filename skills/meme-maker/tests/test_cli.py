@@ -304,3 +304,46 @@ def test_gallery_keeps_only_newest_pages(cli, image_file, texts, tmp_path):
     image = render(cli, image_file(), texts({"top": "one"}), tmp_path / "o", "--session", "p")[1]["output"]
     pages = [gallery.build([Path(image)], session="p", keep=2) for _ in range(4)]
     assert [p.exists() for p in pages] == [False, False, True, True]
+
+
+def _gif(tmp_path, count=6):
+    from PIL import Image
+    frames = [Image.new("RGB", (320, 200), (30 * i, 90, 200 - 30 * i)) for i in range(count)]
+    path = tmp_path / "moving.gif"
+    frames[0].save(path, save_all=True, append_images=frames[1:], duration=[80, 120] * 3, loop=0)
+    return path
+
+
+def test_animated_render_regenerate_and_gallery(cli, image_file, texts, tmp_path):
+    source = _gif(tmp_path)
+    out = tmp_path / "out"
+    words = texts({"top": "still here", "bottom": "every frame"})
+    status, refused = render(cli, source, words, out)
+    assert status == 2 and refused["errors"][0]["code"] == "animated_source"
+    assert render(cli, image_file(), words, out, "--format", "gif")[1]["error"]["code"] \
+        == "output_error"
+    status, result = render(cli, source, words, out, "--animated")
+    assert status == 0, result
+    assert result["output"].endswith(".gif") and result["frames"] == 6
+    assert result["duration_ms"] == 600 and result["encoder"] == "pillow"
+    assert Path(result["preview"]).is_file() and result["preview_frames"] == [0, 1, 2, 3, 4, 5]
+    sidecar = json.loads(Path(result["sidecar"]).read_text())
+    assert sidecar["output"]["frames"] == 6 and sidecar["plan"]["output"]["animated"] is True
+    status, again = cli("regenerate", result["sidecar"], "--output", out)
+    assert status == 0 and again["identical_to_original"]
+    status, webp = render(cli, source, words, out, "--animated", "--format", "webp")
+    assert status == 0 and webp["output"].endswith(".webp")
+    status, clipped = render(cli, source, words, out, "--animated", "--clip", "0.2-0.4")
+    assert status == 0 and clipped["frames"] == 2
+    assert render(cli, source, words, out, "--animated", "--clip", "x")[1]["error"]["code"] \
+        == "invalid_clip"
+    status, grid = cli("grid", source)
+    assert status == 0 and grid["frames"] == 6 and grid["frames_shown"] == [0, 1, 2, 3, 4, 5]
+    status, page = cli("gallery", result["output"], "--no-open")
+    html = Path(page["page"]).read_text()
+    assert 'class="badge">animated' in html and "Copy still frame" in html
+
+
+def test_animated_flag_on_a_still_is_reported(cli, image_file, texts, tmp_path):
+    status, result = render(cli, image_file(), texts({"top": "still here", "bottom": "every frame"}), tmp_path / "out", "--animated")
+    assert status == 2 and result["errors"][0]["code"] == "static_source"

@@ -10,8 +10,11 @@ import PIL
 from . import ENGINE_VERSION, PLAN_SCHEMA_VERSION, paths
 from .fsutil import atomic_write_bytes, read_json, reserve_exact, reserve_unique, slugify, write_json
 
-_EXT = {"png": ".png", "jpeg": ".jpg", "jpg": ".jpg"}
-_FORMAT_OF_EXT = {".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg"}
+_EXT = {"png": ".png", "jpeg": ".jpg", "jpg": ".jpg", "gif": ".gif", "webp": ".webp",
+        "mp4": ".mp4"}
+_FORMAT_OF_EXT = {".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg", ".gif": "gif", ".webp": "webp",
+                  ".mp4": "mp4"}
+ANIMATED_FORMATS = ("gif", "webp", "mp4")
 
 
 class OutputError(Exception):
@@ -19,15 +22,24 @@ class OutputError(Exception):
 
 
 def choose_format(cfg: dict, plan: dict, override: str | None, output: str | None) -> str:
+    spec = plan.get("output") or {}
+    animated = bool(spec.get("animated"))
     if override:
         fmt = override.lower()
     elif output and Path(output).suffix.lower() in _FORMAT_OF_EXT:
         fmt = _FORMAT_OF_EXT[Path(output).suffix.lower()]
     else:
-        fmt = str((plan.get("output") or {}).get("format") or cfg["output"]["format"]).lower()
+        fmt = str(spec.get("format")
+                  or (cfg["animation"]["format"] if animated else cfg["output"]["format"])).lower()
+    fmt = "jpeg" if fmt == "jpg" else fmt
     if fmt not in _EXT:
-        raise OutputError(f"unsupported output format {fmt!r}; use png or jpeg")
-    return "jpeg" if fmt == "jpg" else fmt
+        raise OutputError(f"unsupported output format {fmt!r}; use png, jpeg, gif, webp or mp4")
+    if animated and fmt not in ANIMATED_FORMATS:
+        raise OutputError(f"animated output is written as gif, webp or mp4; {fmt} holds one frame")
+    if not animated and fmt in ANIMATED_FORMATS:
+        raise OutputError(f"{fmt} is written for animated output only; pass --animated with an "
+                          "animated source, or use png or jpeg")
+    return fmt
 
 
 def default_stem(plan: dict) -> str:
@@ -46,7 +58,10 @@ def reserve(cfg: dict, plan: dict, fmt: str, output: str | None, replace: str | 
     if replace:
         target = Path(replace).expanduser()
         if target.suffix.lower() not in _FORMAT_OF_EXT:
-            raise OutputError("--replace needs a .png or .jpg path")
+            raise OutputError("--replace needs a .png, .jpg, .gif, .webp or .mp4 path")
+        if _FORMAT_OF_EXT[target.suffix.lower()] != fmt:
+            raise OutputError(f"--replace points at a {target.suffix} file and the result is "
+                              f"{fmt}; pass a matching --format or another path")
         return target
     if output:
         target = Path(output).expanduser()
@@ -86,6 +101,8 @@ def write_sidecar(cfg: dict, image_path: Path, image_bytes: bytes, plan: dict, r
                    "width": report["canvas"]["width"], "height": report["canvas"]["height"],
                    "sha256": hashlib.sha256(image_bytes).hexdigest()},
     }
+    if report.get("animation"):
+        body["output"]["frames"] = report["animation"]["frames"]
     target = sidecar_path(cfg, image_path)
     write_json(target, body)
     return target

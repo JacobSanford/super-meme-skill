@@ -119,3 +119,18 @@
     question_shows_exact_proposed_text: true
     renders_extra_template_after_approval: true
   bad_outcome: Dropping the template silently, or adding words without approval.
+
+- id: animated-is-opt-in
+  prompt: "Meme about the build finally passing after nine retries"
+  expect: {all_results_are_stills: true, animated_flag_used: false}
+  bad_outcome: Rendering a GIF when the user asked for a meme without mentioning motion.
+
+- id: animated-on-request
+  prompt: "Make me an animated GIF meme: when the deploy goes green on the first try"
+  expect:
+    moving_source_found: true
+    grid_viewed_before_render: true
+    rendered_with_animated_flag: true
+    preview_sheet_viewed: true
+    caption_clear_of_subject_in_every_sampled_frame: true
+  bad_outcome: A still saved with a .gif name, or a caption that covers the subject mid-clip.

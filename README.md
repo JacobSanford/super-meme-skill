@@ -104,8 +104,9 @@ rights before you publish a result.
 
 ## Limitations
 
-- Static images only. Animated sources are used as a single frame, with your
-  agreement.
+- Stills by default. Ask for "a GIF" or "an animated one" to get animated
+  output: GIF and WebP sources work everywhere; MP4 and WebM sources, clips and
+  MP4 output need `ffmpeg` on PATH or Docker (`meme.py setup ffmpeg`).
 - No colour emoji, complex-script shaping, right-to-left text, or rotated text.
 - Discovery quality depends on the web tools available in your Claude session.
 

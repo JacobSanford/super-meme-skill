@@ -96,8 +96,8 @@ def check_layout(report: dict, cfg: dict) -> dict:
     return {"errors": errors, "warnings": warnings}
 
 
-def check_output(path: Path, width: int, height: int) -> list[dict]:
-    """Reopen a written file and confirm it decodes at the expected size."""
+def check_output(path: Path, width: int, height: int, frames: int = 1) -> list[dict]:
+    """Reopen a written file and confirm it decodes at the expected size and length."""
     try:
         with Image.open(path) as probe:
             probe.verify()
@@ -106,6 +106,13 @@ def check_output(path: Path, width: int, height: int) -> list[dict]:
             if img.size != (width, height):
                 return [{"code": "output_corrupt", "layer": None,
                          "message": f"{path} is {img.size}, expected {(width, height)}"}]
+            found = getattr(img, "n_frames", 1)
+            if found != frames:
+                return [{"code": "output_corrupt", "layer": None,
+                         "message": f"{path} has {found} frames, expected {frames}"}]
+            for index in range(found):  # every frame must decode
+                img.seek(index)
+                img.load()
     except Exception as exc:  # Pillow raises several unrelated types here
         return [{"code": "output_corrupt", "layer": None,
                  "message": f"{path} cannot be decoded: {exc}"}]

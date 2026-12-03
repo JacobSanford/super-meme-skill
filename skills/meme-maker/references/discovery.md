@@ -106,8 +106,23 @@ access control and use another legitimate source.
 
 ## Animated images
 
-`fetch` flags `animated: true`. Animated output is unsupported. Ask the user
-whether a static frame is acceptable, then set `source.frame` in the plan.
+`fetch` flags `animated: true` for GIF, animated WebP, MP4 and WebM. For a
+still request, ask the user whether a static frame is acceptable, then set
+`source.frame` in the plan.
+
+When the user asked for an animated result, look for a moving source:
+
+- Know Your Meme entries often embed the original GIF; `discover page` lists it.
+- Imgflip GIF templates: `https://imgflip.com/gif-templates`.
+- Tenor and Giphy pages: run `"$MEME" discover page --url PAGE_URL` (or `browse`
+  for pages that refuse plain clients) and take the candidate of kind `video`
+  or the `.gif` link. Their search APIs need keys and stay unused.
+- A film or series clip the user supplies: `"$MEME" import PATH`.
+
+Prefer a source without burned-in captions or watermarks, under ten seconds, at
+least 300 px on the short side. Video sources need ffmpeg (`ffmpeg.kind` in the
+context); GIF and WebP sources work everywhere. Downloads share the
+`network.max_download_mb` limit.
 
 ## Recording provenance
 

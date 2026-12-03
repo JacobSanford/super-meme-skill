@@ -20,9 +20,9 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageFont, ImageOps
+from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageFont, ImageOps, ImageSequence
 
-from . import ENGINE_VERSION
+from . import ENGINE_VERSION, media
 from .cache import InvalidImage, open_image
 from .fonts import Fonts, file_hash
 from .fsutil import atomic_write_bytes
@@ -287,6 +287,21 @@ class Renderer:
             data = Path(path).read_bytes()
         except OSError as exc:
             raise RenderError("missing_source", f"cannot read source image {path}: {exc}") from exc
+        video = media.sniff_video(data[:16])
+        if video:
+            if frame is None:
+                raise RenderError(
+                    "animated_source",
+                    f"{path} is a video. Pass --animated (plan output.animated: true) when the "
+                    "user asked for an animated result, or set source.frame to a frame number "
+                    "once the user accepts a static frame.")
+            fps = float(self.cfg["animation"]["fps"])
+            try:
+                return media.decode(self.cfg, Path(path), video, fps=fps,
+                                    max_dimension=int(limits["max_dimension"]),
+                                    start=int(frame) / fps, max_frames=1)[0].convert("RGBA")
+            except media.MediaError as exc:
+                raise RenderError("ffmpeg_failed", str(exc)) from exc
         try:
             img = open_image(data, int(limits["max_pixels"]), int(limits["max_dimension"]))
         except InvalidImage as exc:
@@ -296,12 +311,32 @@ class Renderer:
             if frame is None:
                 raise RenderError(
                     "animated_source",
-                    f"{path} is animated ({frames} frames). Animated output is unsupported; "
-                    "set source.frame to a frame number once the user accepts a static frame.")
+                    f"{path} is animated ({frames} frames). Pass --animated (plan "
+                    "output.animated: true) when the user asked for an animated result, or set "
+                    "source.frame to a frame number once the user accepts a static frame.")
             if not 0 <= int(frame) < frames:
                 raise RenderError("invalid_plan", f"source.frame must be 0..{frames - 1}")
             img.seek(int(frame))
         return ImageOps.exif_transpose(img).convert("RGBA")
+
+    def open_animation(self, path: Path) -> tuple[Image.Image, int, int]:
+        """Return (image, frame count, loop count) for an animated source."""
+        limits = self.cfg["images"]
+        try:
+            data = Path(path).read_bytes()
+        except OSError as exc:
+            raise RenderError("missing_source", f"cannot read source image {path}: {exc}") from exc
+        try:
+            img = open_image(data, int(limits["max_pixels"]), int(limits["max_dimension"]))
+        except InvalidImage as exc:
+            raise RenderError("invalid_source", f"{path}: {exc}") from exc
+        frames = getattr(img, "n_frames", 1)
+        if frames < 2:
+            raise RenderError("static_source",
+                              f"{path} has a single frame; animated output needs an animated "
+                              "GIF or WebP source")
+        # A source without a loop count loops forever, as reaction images do.
+        return img, frames, int(img.info.get("loop") or 0)
 
     # -- geometry --------------------------------------------------------
     def _min_px(self, layer: dict, ref: int) -> int:
@@ -340,9 +375,11 @@ class Renderer:
                               f"canvas.extend.{side} is 'auto' and no layer uses that band")
         return math.ceil(needed)
 
-    def _geometry(self, src_size, canvas: dict, layers) -> Geometry:
+    def _geometry(self, src_size, canvas: dict, layers, animated: bool = False) -> Geometry:
         w0, h0 = src_size
         out = self.cfg["output"]
+        if animated:  # animated files keep the source size, capped to stay small
+            out = {"min_dimension": 0, "max_dimension": self.cfg["animation"]["max_dimension"]}
         scale = float(canvas.get("scale") or 1.0)
         min_dim = int(canvas.get("min_dimension", out["min_dimension"]) or 0)
         if max(w0, h0) * scale < min_dim:
@@ -375,8 +412,87 @@ class Renderer:
     # -- main ------------------------------------------------------------
     def render(self, plan: dict, source_path: Path):
         """Return (image, report). The report carries every measured value."""
-        canvas_spec = plan.get("canvas") or {}
         src = self.load_source(source_path, (plan.get("source") or {}).get("frame"))
+        frames, report = self._compose(plan, src.size, [src])
+        return frames[0], report
+
+    def render_animation(self, plan: dict, source_path: Path):
+        """Return (frames, report) with the captions drawn on every source frame."""
+        source = plan.get("source") or {}
+        if source.get("frame") is not None:
+            raise RenderError("invalid_plan", "source.frame selects a still; remove it or "
+                              "drop output.animated")
+        clip = source.get("clip") or {}
+        start = float(clip.get("start") or 0)
+        end = float(clip["end"]) if clip.get("end") is not None else None
+        if end is not None and end <= start:
+            raise RenderError("invalid_plan", "source.clip.end must be later than its start")
+        try:
+            with open(source_path, "rb") as handle:
+                video = media.sniff_video(handle.read(16))
+        except OSError as exc:
+            raise RenderError("missing_source",
+                              f"cannot read source image {source_path}: {exc}") from exc
+        durations = []
+        if video:
+            size, sources, loop, decoder = self._video_frames(
+                Path(source_path), video, start, end, plan.get("canvas") or {}, durations)
+        else:
+            img, _count, loop = self.open_animation(source_path)
+            size, decoder = img.size, "pillow"
+
+            def sources():
+                elapsed = 0
+                for frame in ImageSequence.Iterator(img):
+                    frame.load()  # WebP fills in the duration on load
+                    value = int(frame.info.get("duration") or 0)
+                    # Browsers play a frame of under 20 ms at 100 ms.
+                    value = value if value >= 20 else 100
+                    began, elapsed = elapsed, elapsed + value
+                    if began < start * 1000 or (end is not None and began >= end * 1000):
+                        continue
+                    durations.append(value)
+                    yield frame.convert("RGBA")
+            sources = sources()
+        frames, report = self._compose(plan, size, sources, animated=True)
+        if not frames:
+            raise RenderError("invalid_plan", "source.clip selects no frames")
+        report["animation"] = {"frames": len(frames), "durations_ms": durations[:len(frames)],
+                               "duration_ms": sum(durations[:len(frames)]), "loop": loop,
+                               "decoder": decoder}
+        return frames, report
+
+    def _video_frames(self, path: Path, fmt: str, start: float, end: float | None,
+                      canvas_spec: dict, durations: list):
+        """Frames of a video source at animation.fps, within the clip."""
+        anim = self.cfg["animation"]
+        fps, longest = float(anim["fps"]), float(anim["max_seconds"])
+        try:
+            facts = media.probe(self.cfg, path, fmt)
+            span = (end if end is not None else facts["duration"]) - start
+            if span <= 0:
+                raise RenderError("invalid_plan", f"source.clip starts at {start}s and the video "
+                                  f"runs {facts['duration']}s")
+            if span > longest + 0.05:
+                raise RenderError(
+                    "animation_too_large",
+                    f"the selected stretch runs {span:.1f}s; the limit is {longest:g}s "
+                    "(animation.max_seconds). Pass --clip START-END (plan source.clip)")
+            frames = media.decode(
+                self.cfg, path, fmt, fps=fps, start=start, seconds=span,
+                max_dimension=int(canvas_spec.get("max_dimension", anim["max_dimension"])),
+                max_frames=int(anim["max_frames"]) + 1, size=(facts["width"], facts["height"]))
+        except media.MediaError as exc:
+            code = "ffmpeg_unavailable" if media.backend(self.cfg)["kind"] == "none" \
+                else "ffmpeg_failed"
+            raise RenderError(code, str(exc)) from exc
+        durations.extend([round(1000 / fps)] * len(frames))
+        info = media.backend(self.cfg)
+        return (frames[0].size, (f.convert("RGBA") for f in frames), 0,
+                f"ffmpeg {info['version']} ({info['kind']})")
+
+    def _compose(self, plan: dict, src_size, sources, animated: bool = False):
+        canvas_spec = plan.get("canvas") or {}
         layers = []
         ids = set()
         for raw in plan.get("layers") or []:
@@ -388,24 +504,45 @@ class Renderer:
             layer["_font"] = self.fonts.resolve(layer["style"], layer["_text"], raw.get("font"))
             layers.append(layer)
 
-        geo = self._geometry(src.size, canvas_spec, layers)
+        geo = self._geometry(src_size, canvas_spec, layers, animated)
+        most = int(self.cfg["animation"]["max_frames"])
+        most = min(most, int(self.cfg["animation"]["max_total_pixels"]) // (geo.width * geo.height))
         background = _rgb(canvas_spec.get("background", "#ffffff"))
-        canvas = Image.new("RGBA", (geo.width, geo.height), background + (255,))
-        if (geo.iw, geo.ih) != src.size:
-            src = src.resize((geo.iw, geo.ih), Image.LANCZOS)
-        canvas.alpha_composite(src, (geo.ext["left"], geo.ext["top"]))
-
         border = canvas_spec.get("image_border")
-        if border:
-            width = max(1, round(border.get("width", 0.004) * geo.ref))
-            gap = round(border.get("gap", 0.012) * geo.ref)
-            x, y, w, h = geo.space_rect("image")
-            ImageDraw.Draw(canvas).rectangle(
-                (x - gap - width, y - gap - width, x + w + gap + width - 1, y + h + gap + width - 1),
-                outline=_rgb(border.get("color", "#ffffff")), width=width)
-
-        reports = [self._draw_layer(canvas, geo, layer) for layer in layers
-                   if layer["_text"].strip()]
+        placed = [self._place_layer(geo, layer) for layer in layers if layer["_text"].strip()]
+        contrasts: list = [None] * len(placed)
+        frames = []
+        try:
+            for src in sources:
+                if animated and len(frames) >= most:
+                    raise RenderError(
+                        "animation_too_large",
+                        f"more than {most} frames of {geo.width}x{geo.height}; the limits are "
+                        "animation.max_frames and animation.max_total_pixels. Select a shorter "
+                        "stretch with --clip START-END or lower canvas.max_dimension")
+                canvas = Image.new("RGBA", (geo.width, geo.height), background + (255,))
+                if (geo.iw, geo.ih) != src.size:
+                    src = src.resize((geo.iw, geo.ih), Image.LANCZOS)
+                canvas.alpha_composite(src, (geo.ext["left"], geo.ext["top"]))
+                if border:
+                    width = max(1, round(border.get("width", 0.004) * geo.ref))
+                    gap = round(border.get("gap", 0.012) * geo.ref)
+                    x, y, w, h = geo.space_rect("image")
+                    ImageDraw.Draw(canvas).rectangle(
+                        (x - gap - width, y - gap - width,
+                         x + w + gap + width - 1, y + h + gap + width - 1),
+                        outline=_rgb(border.get("color", "#ffffff")), width=width)
+                for index, place in enumerate(placed):
+                    found = self._paint_layer(canvas, place)
+                    # The report keeps the weakest contrast of any frame.
+                    if found and (contrasts[index] is None
+                                  or found["effective"] < contrasts[index]["effective"]):
+                        contrasts[index] = found
+                frames.append(canvas.convert("RGB"))
+        except (OSError, EOFError, ValueError) as exc:
+            raise RenderError("invalid_source", f"frame cannot be decoded: {exc}") from exc
+        reports = [dict(place["report"], contrast=contrast)
+                   for place, contrast in zip(placed, contrasts)]
         protected = []
         for item in plan.get("protected") or []:
             rect = geo.rect(item.get("space", "image"), item)
@@ -418,9 +555,10 @@ class Renderer:
             "layers": reports,
             "protected": protected,
         }
-        return canvas.convert("RGB"), report
+        return frames, report
 
-    def _draw_layer(self, canvas: Image.Image, geo: Geometry, layer: dict) -> dict:
+    def _place_layer(self, geo: Geometry, layer: dict) -> dict:
+        """Fit and position one caption. The result serves every frame."""
         ref = geo.ref
         x0, y0, x1, y1 = geo.rect(layer["space"], layer["region"])
         pad = layer["padding"] * ref
@@ -453,12 +591,45 @@ class Renderer:
         if block:
             grow = block.get("padding", 0.25) * fit["px"]
             footprint = (ink[0] - grow, ink[1] - grow, ink[2] + grow, ink[3] + grow)
-            overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-            alpha = round(255 * float(block.get("opacity", 1.0)))
-            ImageDraw.Draw(overlay).rounded_rectangle(
-                footprint, radius=block.get("radius", 0) * fit["px"],
-                fill=_rgb(block.get("color", "#ffffff")) + (alpha,))
-            canvas.alpha_composite(overlay)
+        report = {
+            "id": layer["id"],
+            "style": layer["style"],
+            "space": layer["space"],
+            "text": layer["_text"],
+            "lines": fit["lines"],
+            "font": font_info["name"],
+            "font_file": Path(font_info["path"]).name,
+            "font_sha256": file_hash(font_info["path"]),
+            "font_fallback": font_info["fallback"],
+            "font_requested": font_info["requested"],
+            "missing_glyphs": font_info["missing"],
+            "font_px": fit["px"],
+            "min_font_px": min_px,
+            "stroke_px": fit["stroke"],
+            "fits": bool(fit["fits"]),
+            "region_px": [round(v, 1) for v in (x0, y0, x1, y1)],
+            "ink_bbox": [round(v, 1) for v in ink],
+            "footprint": [round(v, 1) for v in footprint],
+        }
+        return {"layer": layer, "fit": fit, "ox": ox, "oy": oy, "ink": ink,
+                "footprint": footprint, "size": (geo.width, geo.height), "report": report,
+                "sheets": {}}
+
+    def _paint_layer(self, canvas: Image.Image, place: dict) -> dict | None:
+        """Draw a placed caption on one frame. Returns the measured contrast."""
+        layer, fit, sheets = place["layer"], place["fit"], place["sheets"]
+        ox, oy, ink = place["ox"], place["oy"], place["ink"]
+        stroke_spec = layer.get("stroke") or {}
+        block = layer.get("background")
+        if block:
+            if "block" not in sheets:
+                overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+                alpha = round(255 * float(block.get("opacity", 1.0)))
+                ImageDraw.Draw(overlay).rounded_rectangle(
+                    place["footprint"], radius=block.get("radius", 0) * fit["px"],
+                    fill=_rgb(block.get("color", "#ffffff")) + (alpha,))
+                sheets["block"] = overlay
+            canvas.alpha_composite(sheets["block"])
 
         fill = _rgb(layer["fill"])
         sample_box = (max(0, math.floor(ink[0])), max(0, math.floor(ink[1])),
@@ -478,46 +649,28 @@ class Renderer:
         font = fit["font"]
         shadow = layer.get("shadow")
         if shadow:
-            sheet = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-            pen = ImageDraw.Draw(sheet)
-            dx = round(shadow.get("dx", 0.04) * fit["px"])
-            dy = round(shadow.get("dy", 0.04) * fit["px"])
-            colour = _rgb(shadow.get("color", "#000000")) + (round(255 * shadow.get("opacity", 0.6)),)
-            for line, lx, ly in fit["items"]:
-                pen.text((ox + lx + dx, oy + ly + dy), line, font=font, fill=colour, anchor="ls",
-                         stroke_width=fit["stroke"], stroke_fill=colour)
-            blur = shadow.get("blur", 0.03) * fit["px"]
-            if blur > 0:
-                sheet = sheet.filter(ImageFilter.GaussianBlur(blur))
-            canvas.alpha_composite(sheet)
+            if "shadow" not in sheets:
+                sheet = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+                pen = ImageDraw.Draw(sheet)
+                dx = round(shadow.get("dx", 0.04) * fit["px"])
+                dy = round(shadow.get("dy", 0.04) * fit["px"])
+                colour = _rgb(shadow.get("color", "#000000")) + (
+                    round(255 * shadow.get("opacity", 0.6)),)
+                for line, lx, ly in fit["items"]:
+                    pen.text((ox + lx + dx, oy + ly + dy), line, font=font, fill=colour,
+                             anchor="ls", stroke_width=fit["stroke"], stroke_fill=colour)
+                blur = shadow.get("blur", 0.03) * fit["px"]
+                if blur > 0:
+                    sheet = sheet.filter(ImageFilter.GaussianBlur(blur))
+                sheets["shadow"] = sheet
+            canvas.alpha_composite(sheets["shadow"])
 
         pen = ImageDraw.Draw(canvas)
         for line, lx, ly in fit["items"]:
             pen.text((round(ox + lx), round(oy + ly)), line, font=font, fill=fill + (255,),
                      anchor="ls", stroke_width=fit["stroke"],
                      stroke_fill=_rgb(stroke_spec.get("color", "#000000")) + (255,))
-
-        return {
-            "id": layer["id"],
-            "style": layer["style"],
-            "space": layer["space"],
-            "text": layer["_text"],
-            "lines": fit["lines"],
-            "font": font_info["name"],
-            "font_file": Path(font_info["path"]).name,
-            "font_sha256": file_hash(font_info["path"]),
-            "font_fallback": font_info["fallback"],
-            "font_requested": font_info["requested"],
-            "missing_glyphs": font_info["missing"],
-            "font_px": fit["px"],
-            "min_font_px": min_px,
-            "stroke_px": fit["stroke"],
-            "fits": bool(fit["fits"]),
-            "region_px": [round(v, 1) for v in (x0, y0, x1, y1)],
-            "ink_bbox": [round(v, 1) for v in ink],
-            "footprint": [round(v, 1) for v in footprint],
-            "contrast": contrast,
-        }
+        return contrast
 
 
 # -- files ---------------------------------------------------------------
@@ -531,6 +684,58 @@ def encode(img: Image.Image, fmt: str, quality: int = 92) -> bytes:
     else:
         raise RenderError("invalid_plan", f"unsupported output format {fmt!r}; use png or jpeg")
     return buffer.getvalue()
+
+
+def encode_animation(frames: list, durations: list[int], loop: int, fmt: str,
+                     quality: int = 80) -> bytes:
+    """Encode frames as an animated GIF or WebP without source metadata."""
+    buffer = io.BytesIO()
+    kind = fmt.lower()
+    if kind == "gif":
+        # One palette per frame, without dithering: flat lettering stays clean.
+        paletted = [f.quantize(colors=256, method=Image.Quantize.MEDIANCUT,
+                               dither=Image.Dither.NONE) for f in frames]
+        paletted[0].save(buffer, "GIF", save_all=True, append_images=paletted[1:],
+                         duration=durations, loop=loop, disposal=1, optimize=False)
+    elif kind == "webp":
+        frames[0].save(buffer, "WEBP", save_all=True, append_images=frames[1:],
+                       duration=durations, loop=loop, quality=quality, method=4)
+    else:
+        raise RenderError("invalid_plan", f"unsupported animated format {fmt!r}; use gif or webp")
+    return buffer.getvalue()
+
+
+def sample_indices(count: int, most: int = 6) -> list[int]:
+    """Up to `most` frame numbers spread evenly from first to last."""
+    if count <= most:
+        return list(range(count))
+    return sorted({round(i * (count - 1) / (most - 1)) for i in range(most)})
+
+
+def contact_sheet(images: list, labels: list[str], columns: int = 3,
+                  max_side: int = 520) -> Image.Image:
+    """Tile images with a label above each, for viewing several frames at once."""
+    tiles = []
+    for img in images:
+        img = img.convert("RGB")
+        scale = min(1.0, max_side / max(img.size))
+        if scale < 1:
+            img = img.resize((round(img.width * scale), round(img.height * scale)), Image.LANCZOS)
+        tiles.append(img)
+    columns = max(1, min(columns, len(tiles)))
+    rows = math.ceil(len(tiles) / columns)
+    cell_w, cell_h = max(t.width for t in tiles), max(t.height for t in tiles)
+    gap, bar = 10, 24
+    sheet = Image.new("RGB", (columns * (cell_w + gap) + gap, rows * (cell_h + bar + gap) + gap),
+                      "#ffffff")
+    pen = ImageDraw.Draw(sheet)
+    font = _label_font(15)
+    for i, (tile, label) in enumerate(zip(tiles, labels)):
+        x = gap + (i % columns) * (cell_w + gap)
+        y = gap + (i // columns) * (cell_h + bar + gap)
+        pen.text((x, y + bar - 6), label, font=font, fill=(0, 0, 0), anchor="ls")
+        sheet.paste(tile, (x, y + bar))
+    return sheet
 
 
 def save(img: Image.Image, path: Path, fmt: str, quality: int = 92) -> None:

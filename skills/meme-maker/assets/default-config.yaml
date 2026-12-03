@@ -67,6 +67,18 @@ images:
   max_pixels: 40000000     # decoded pixel budget per image
   max_dimension: 10000
 
+animation:                 # animated output, made only on request
+  format: gif              # gif | webp | mp4 (mp4 needs ffmpeg)
+  max_dimension: 640       # longest canvas side in px
+  max_frames: 300
+  max_total_pixels: 60000000  # canvas pixels x frames
+  webp_quality: 80
+  # ffmpeg adds MP4 and WebM sources, clips, smaller GIFs and MP4 output.
+  backend: auto            # auto (ffmpeg on PATH, then Docker) | native | docker | none
+  docker_image: "mwader/static-ffmpeg:7.1@sha256:a8090df5f5608daef387e1b2e93b98aaacb4d92153ad904e7d715c725724fca4"
+  fps: 15                  # frame rate taken from video sources
+  max_seconds: 10          # longest stretch of a video source in one result
+
 cache:
   max_mb: 500
   expiry_days: 180         # cached downloads older than this are fetched again when online

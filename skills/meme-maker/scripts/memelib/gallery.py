@@ -12,10 +12,14 @@ import json
 from pathlib import Path
 
 from . import paths
+from PIL import Image
+
 from .cache import InvalidImage, sniff
+from .media import sniff_video
 from .fsutil import atomic_write_text, slugify
 
-_MIME = {"PNG": "image/png", "JPEG": "image/jpeg", "WEBP": "image/webp", "GIF": "image/gif"}
+_MIME = {"PNG": "image/png", "JPEG": "image/jpeg", "WEBP": "image/webp", "GIF": "image/gif",
+         "MP4": "video/mp4", "WEBM": "video/webm"}
 
 _PAGE = """<!doctype html>
 <html lang="en">
@@ -38,16 +42,18 @@ _PAGE = """<!doctype html>
   kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font: inherit; }
   .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
   .grid.history { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
-  .grid.history img { max-height: 30vh; }
+  .grid.history img, .grid.history video { max-height: 30vh; }
   h2 { font-size: 16px; margin: 32px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
   figure { margin: 0; background: var(--card); border: 1px solid var(--line);
            border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
   figure:focus-within, figure.done { border-color: var(--accent); }
   .shot { background: repeating-conic-gradient(#0000 0 25%, #8882 0 50%) 0 0 / 16px 16px;
           display: flex; align-items: center; justify-content: center; cursor: pointer; }
-  img { display: block; max-width: 100%; max-height: 62vh; }
+  img, video { display: block; max-width: 100%; max-height: 62vh; }
   figcaption { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
   .label { font-weight: 600; }
+  .badge { margin-left: 8px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 9px;
+           font-size: 12px; font-weight: 500; color: var(--muted); }
   .path { color: var(--muted); font-size: 12.5px; word-break: break-all; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   button, a.btn { font: inherit; border-radius: 7px; padding: 6px 12px; cursor: pointer;
@@ -63,7 +69,9 @@ _PAGE = """<!doctype html>
 <h1>__TITLE__</h1>
 <p class="hint">Click an image or press <kbd>1</kbd>-<kbd>__COUNT__</kbd> to copy it to the clipboard.
 A copied image has no file name, so apps label a pasted one "image.png"; drag the image out
-of the page, or use Save as, to keep its file name.</p>
+of the page, or use Save as, to keep its file name. The clipboard holds a single frame, so
+an animated image is copied as a still: drag it out of the page to keep the motion. A video
+card copies its file path.</p>
 <div class="grid">
 __CARDS__
 </div>
@@ -87,7 +95,7 @@ const blobs = [];
 window.addEventListener('load', () => {
   // Each image is embedded once; the Save link reuses its data URI.
   document.querySelectorAll('figure').forEach(card => {
-    const img = card.querySelector('img');
+    const img = card.querySelector('img, video');
     card.querySelector('a.save').href = img.src;
     // Chrome turns DownloadURL into a file with this name when the image is dragged out.
     img.addEventListener('dragstart', e => {
@@ -95,7 +103,9 @@ window.addEventListener('load', () => {
       e.dataTransfer.setData('DownloadURL', type + ':' + img.dataset.filename + ':' + img.src);
     });
   });
-  document.querySelectorAll('figure img').forEach((img, i) => {
+  document.querySelectorAll('figure').forEach((card, i) => {
+    const img = card.querySelector('img');
+    if (!img) return;
     const prepare = () => pngBlob(img).then(b => { blobs[i] = b; }).catch(() => {});
     if (img.complete && img.naturalWidth) prepare(); else img.addEventListener('load', prepare);
   });
@@ -103,11 +113,14 @@ window.addEventListener('load', () => {
 async function copyImage(index) {
   const card = document.getElementById('card-' + index);
   if (!card) return;
+  if (items[index].video) return copyPath(index);
   try {
     if (!navigator.clipboard || !window.ClipboardItem) throw new Error('unsupported');
     const blob = blobs[index] || await pngBlob(card.querySelector('img'));
     await navigator.clipboard.write([new ClipboardItem({'image/png': blob})]);
-    say(card, 'Image copied');
+    say(card, items[index].animated
+      ? 'Still frame copied. Drag the image out of the page to keep the animation.'
+      : 'Image copied');
   } catch (err) {
     say(card, 'This browser blocked the copy. Right-click the image and choose "Copy image".', true);
   }
@@ -127,13 +140,17 @@ document.addEventListener('keydown', e => {
 </html>
 """
 
+_IMG = '<img src="{src}" alt="{alt}" data-filename="{filename}">'
+_VIDEO = ('<video src="{src}" aria-label="{alt}" data-filename="{filename}" autoplay loop muted '
+          'playsinline draggable="true"></video>')
+
 _CARD = """<figure id="card-{i}">
-  <div class="shot" onclick="copyImage({i})" title="Click to copy, or drag out as a file"><img src="{src}" alt="{alt}" data-filename="{filename}"></div>
+  <div class="shot" onclick="copyImage({i})" title="Click to copy, or drag out as a file">{media}</div>
   <figcaption>
-    <div class="label">{label}</div>
+    <div class="label">{label}{badge}</div>
     <div class="path">{path}</div>
     <div class="row">
-      <button class="primary" onclick="copyImage({i})">Copy image</button>
+      <button class="primary" onclick="copyImage({i})">{copy}</button>
       <button onclick="copyPath({i})">Copy path</button>
       <a class="btn save" download="{filename}">Save as</a>
     </div>
@@ -161,14 +178,26 @@ def _card(i: int, raw: Path, label: str) -> tuple[str, dict]:
         blob = image.read_bytes()
     except OSError as exc:
         raise InvalidImage(f"cannot read {image}: {exc}") from exc
-    fmt = sniff(blob)
+    video = sniff_video(blob[:16])
+    fmt = video or sniff(blob)
     if fmt is None:
-        raise InvalidImage(f"{image} is not a JPEG, PNG, GIF or WebP image")
+        raise InvalidImage(f"{image} is not a JPEG, PNG, GIF, WebP, MP4 or WebM file")
+    animated = bool(video)
+    if fmt in ("GIF", "WEBP"):
+        try:
+            with Image.open(image) as probe:
+                animated = getattr(probe, "n_frames", 1) > 1
+        except Exception:  # an undecodable file still gets a card
+            animated = False
     src = f"data:{_MIME[fmt]};base64,{base64.b64encode(blob).decode('ascii')}"
-    card = _CARD.format(i=i, src=src, alt=html.escape(label, quote=True),
-                        label=html.escape(label), path=html.escape(str(image)),
-                        filename=html.escape(image.name, quote=True))
-    return card, {"path": str(image)}
+    alt, filename = html.escape(label, quote=True), html.escape(image.name, quote=True)
+    shown = (_VIDEO if video else _IMG).format(src=src, alt=alt, filename=filename)
+    card = _CARD.format(i=i, media=shown, label=html.escape(label),
+                        path=html.escape(str(image)), filename=filename,
+                        copy="Copy path" if video else
+                        "Copy still frame" if animated else "Copy image",
+                        badge='<span class="badge">animated</span>' if animated else "")
+    return card, {"path": str(image), "animated": animated, "video": bool(video)}
 
 
 def build(images: list[Path], labels: list[str] | None = None, title: str = "Meme variants",

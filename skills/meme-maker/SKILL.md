@@ -144,9 +144,38 @@ verbatim from then on.
 | "the original image", `--original` | Trace the source still or photograph; see discovery.md |
 | "save to X", `--output` | Pass `--output PATH` |
 | "as JPEG", `--format` | Pass `--format jpeg` |
+| "as a GIF", "animated", "a moving one", `--animated` | Follow "Animated output" |
 | "no metadata", `--no-metadata` | Pass `--no-metadata`; revisions then need a fresh plan |
 
 When `discovery.auto_select` is false in the context, behave as `--choose`.
+
+## Animated output
+
+Stills are the default. Make an animated result only when the user asks for
+one ("as a GIF", "animated", "a video meme").
+
+1. Check `ffmpeg.kind` in the context. With `native` or `docker`, sources may be
+   GIF, WebP, MP4 or WebM and the result may be `gif`, `webp` or `mp4`. With
+   `none`, sources are GIF or WebP and the result is `gif` or `webp`; say so
+   once, and mention `"$MEME" setup ffmpeg` when the user wants video sources.
+2. Find a moving source: see "Animated images" in discovery.md. `fetch` reports
+   `animated`, `frames` and, for video, `duration`.
+3. Run `"$MEME" grid SHA` and Read it. It shows six frames across the whole
+   source. Place regions and `protected` areas so they hold in every frame;
+   a subject that moves through the caption area calls for a canvas extension
+   (`caption-above`, `caption-below`).
+4. Render with `--animated`. Add `--clip START-END` (seconds) to keep one
+   stretch; a video longer than `animation.max_seconds` needs it. GIF suits chat
+   apps and email. Use `--format mp4` when the user asks for video or a small
+   file.
+5. Read the `preview` image from the result: it shows sampled frames of the
+   finished file. Judge it as in step 7 of the workflow.
+
+A request for several animated variants gets as many animated ones as strong
+moving sources exist; fill the remaining slots with stills and label them
+"(still)" in the gallery. The gallery copies a still frame for GIF and WebP and
+the file path for MP4; tell the user to drag the image out of the page to keep
+the motion.
 
 ## Gallery
 
@@ -182,6 +211,12 @@ overwrite. Worked examples: [references/examples.md](references/examples.md).
   logins, paywalls or access controls.
 - `text_overflow`: enlarge the region, move the caption to a canvas extension,
   or pick another template. Shortening the user's text needs their permission.
-- `animated_source`: ask whether a static frame is acceptable.
+- `animated_source`: the source moves and the request was for a still. Ask
+  whether a static frame is acceptable, then set `source.frame`; or follow
+  "Animated output" when the user wants motion.
+- `static_source`: `--animated` needs a moving source; find one or render a still.
+- `animation_too_large`: shorten with `--clip`, or lower `canvas.max_dimension`.
+- `ffmpeg_unavailable`: video needs ffmpeg; offer `"$MEME" setup ffmpeg`
+  (pulls a pinned Docker image) or a GIF source.
 - `missing_glyphs`: tell the user which characters lack a font; see typography.md.
 - Nothing usable found: explain what was tried.

@@ -105,6 +105,22 @@ that belongs to the image, the detail the punchline depends on. Validation fails
 when a caption touches one. Declare them for every hand-made plan that puts text
 on the image.
 
+### Animated output
+
+`"output": {"animated": true}` (CLI `--animated`) draws the captions on every
+frame of a GIF, WebP, MP4 or WebM source. Fields:
+
+- `output.format`: `gif` (default, from `animation.format`), `webp` or `mp4`.
+- `source.clip`: `{"start": 1.5, "end": 4}` in seconds (CLI `--clip 1.5-4`).
+- `canvas.max_dimension`: longest side; `animation.max_dimension` (640) applies
+  by default. Animated canvases keep the source size and never scale up.
+
+Layout is fitted once and is identical in every frame. The reported contrast is
+the weakest of any frame. GIF and WebP sources keep their frame timing; video
+sources are sampled at `animation.fps`. MP4 output plays unevenly timed frames
+at their mean duration. The result JSON adds `frames`, `duration_ms`, `bytes`,
+`decoder`, `encoder` and a `preview` sheet of sampled frames.
+
 ## Choosing a composition
 
 | Type | Placement |
@@ -135,7 +151,10 @@ regions (blue), ink boxes (green) and protected areas (red).
 | `protected_overlap` | error | A caption covers a protected region |
 | `font_too_small` | error | Fixed size below the legibility minimum |
 | `missing_glyphs` | error | No available font has these characters |
-| `animated_source` | error | Animated image without an accepted `source.frame` |
+| `animated_source` | error | Moving source in a still render without an accepted `source.frame` |
+| `static_source` | error | `output.animated` with a single-frame source |
+| `animation_too_large` | error | Frame count, length or total pixels above the `animation` limits |
+| `ffmpeg_unavailable`, `ffmpeg_failed` | error | Video source without a working ffmpeg |
 | `invalid_dimensions`, `output_corrupt` | error | Canvas or written file is unusable |
 | `excess_margin` | warning | Text is small inside a large region |
 | `low_contrast` | warning | Fill is close to the pixels beneath it |

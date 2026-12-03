@@ -18,6 +18,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+      # macOS jobs run without ffmpeg and cover the Pillow-only path.
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: >-
           uv run --no-project --python ${{ matrix.python }}
           --with pillow --with pyyaml --with jsonschema --with fonttools --with pytest

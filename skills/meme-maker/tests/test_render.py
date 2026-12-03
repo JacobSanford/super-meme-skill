@@ -2,7 +2,7 @@ import io
 import json
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from memelib import plan as planner
 from memelib import render as rendering
@@ -238,6 +238,80 @@ def test_animated_source_needs_explicit_frame(cfg, tmp_path):
     plan["source"]["frame"] = 1
     image, _ = rendering.Renderer(cfg).render(plan, entry["path"])
     assert image.width >= 300
+
+
+def animated_entry(cfg, tmp_path, count=5, size=(320, 200), fmt="GIF", durations=(80, 120)):
+    from memelib.cache import ImageCache
+    frames = []
+    for i in range(count):
+        img = Image.new("RGB", size, (40 + 30 * i, 90, 200 - 30 * i))
+        ImageDraw.Draw(img).rectangle((20 + 40 * i, 40, 80 + 40 * i, 160), fill=(240, 220, 90))
+        frames.append(img)
+    path = tmp_path / f"anim.{fmt.lower()}"
+    frames[0].save(path, fmt, save_all=True, append_images=frames[1:], loop=0,
+                   duration=[durations[i % len(durations)] for i in range(count)])
+    return ImageCache(cfg).import_file(path)
+
+
+@pytest.mark.parametrize("fmt", ["gif", "webp"])
+def test_animated_render_keeps_frames_and_timing(cfg, tmp_path, fmt):
+    entry = animated_entry(cfg, tmp_path)
+    plan = generic(entry, "macro", {"top": "still here", "bottom": "every frame"})
+    renderer = rendering.Renderer(cfg)
+    frames, report = renderer.render_animation(plan, entry["path"])
+    assert len(frames) == 5 and report["animation"]["durations_ms"] == [80, 120, 80, 120, 80]
+    assert not validate.check_layout(report, cfg)["errors"]
+    # The source size is kept: animated output is never scaled up.
+    assert frames[0].size == (320, 200)
+    # The frames differ where the subject moves and agree where the caption sits.
+    assert frames[0].tobytes() != frames[4].tobytes()
+    data = rendering.encode_animation(frames, report["animation"]["durations_ms"], 0, fmt)
+    assert data == rendering.encode_animation(
+        renderer.render_animation(plan, entry["path"])[0],
+        report["animation"]["durations_ms"], 0, fmt)
+    out = tmp_path / f"out.{fmt}"
+    out.write_bytes(data)
+    assert validate.check_output(out, 320, 200, 5) == []
+    assert validate.check_output(out, 320, 200, 4)[0]["code"] == "output_corrupt"
+    with Image.open(out) as img:
+        assert img.n_frames == 5 and img.info.get("loop") == 0
+        img.seek(1)
+        img.load()
+        assert img.info["duration"] == 120
+
+
+def test_animation_limits_and_static_sources(cfg, tmp_path, cached):
+    entry = animated_entry(cfg, tmp_path)
+    plan = generic(entry, "caption-above", {"caption": "moving"})
+    tight = dict(cfg, animation=dict(cfg["animation"], max_frames=4))
+    with pytest.raises(rendering.RenderError) as caught:
+        rendering.Renderer(tight).render_animation(plan, entry["path"])
+    assert caught.value.code == "animation_too_large"
+    tight = dict(cfg, animation=dict(cfg["animation"], max_total_pixels=1000))
+    with pytest.raises(rendering.RenderError) as caught:
+        rendering.Renderer(tight).render_animation(plan, entry["path"])
+    assert caught.value.code == "animation_too_large"
+    small = dict(cfg, animation=dict(cfg["animation"], max_dimension=160))
+    frames, _ = rendering.Renderer(small).render_animation(plan, entry["path"])
+    assert max(frames[0].size) <= 160
+    still = cached()
+    with pytest.raises(rendering.RenderError) as caught:
+        rendering.Renderer(cfg).render_animation(
+            generic(still, "macro", {"top": "x"}), still["path"])
+    assert caught.value.code == "static_source"
+    plan["source"]["frame"] = 1
+    with pytest.raises(rendering.RenderError) as caught:
+        rendering.Renderer(cfg).render_animation(plan, entry["path"])
+    assert caught.value.code == "invalid_plan"
+
+
+def test_contact_sheet_and_frame_sampling():
+    assert rendering.sample_indices(4) == [0, 1, 2, 3]
+    picked = rendering.sample_indices(100)
+    assert picked[0] == 0 and picked[-1] == 99 and len(picked) == 6
+    tiles = [Image.new("RGB", (300, 200), c) for c in ("red", "green", "blue", "white")]
+    sheet = rendering.contact_sheet(tiles, [f"frame {i}" for i in range(4)])
+    assert sheet.width > 900 and sheet.height > 400
 
 
 def test_grid_and_debug_overlay(cfg, cached):

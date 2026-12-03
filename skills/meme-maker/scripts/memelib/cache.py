@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from . import paths
+from . import media, paths
 from .download import FetchError, OfflineError, Policy, fetch
 from .fsutil import atomic_write_bytes, read_json, write_json
 
@@ -119,21 +119,31 @@ class ImageCache:
                creator: str | None = None, license: str | None = None) -> dict:
         """Validate bytes and store them. Returns the cache entry."""
         limits = self.cfg["images"]
-        img = open_image(data, int(limits["max_pixels"]), int(limits["max_dimension"]))
         sha = hashlib.sha256(data).hexdigest()
-        frames = getattr(img, "n_frames", 1)
+        video = media.sniff_video(data)
+        extra = {}
+        if video:
+            facts, first = self._video_facts(data, sha, video)
+            fmt, ext, width, height = video, media.VIDEO_FORMATS[video], facts["width"], facts["height"]
+            frames, fingerprint = max(2, facts["frames"]), dhash(first)
+            extra = {"video": True, "duration": facts["duration"], "fps": facts["fps"]}
+        else:
+            img = open_image(data, int(limits["max_pixels"]), int(limits["max_dimension"]))
+            fmt, ext, width, height = img.format, FORMATS[img.format], img.width, img.height
+            frames, fingerprint = getattr(img, "n_frames", 1), dhash(img)
         known = self._index["images"].get(sha, {})
         item = {
             "sha256": sha,
-            "file": sha + FORMATS[img.format],
-            "format": img.format,
-            "width": img.width,
-            "height": img.height,
-            "aspect_ratio": round(img.width / img.height, 4),
+            "file": sha + ext,
+            "format": fmt,
+            "width": width,
+            "height": height,
+            "aspect_ratio": round(width / height, 4),
             "animated": frames > 1,
             "frames": frames,
+            **extra,
             "bytes": len(data),
-            "dhash": dhash(img),
+            "dhash": fingerprint,
             "retrieved": _today(),
             "url": url or known.get("url"),
             "source_page": source_page or known.get("source_page"),
@@ -154,6 +164,29 @@ class ImageCache:
         out["similar_to"] = self.similar(item["dhash"], sha)
         return out
 
+    def _video_facts(self, data: bytes, sha: str, fmt: str):
+        """Probe a video through ffmpeg. Returns (facts, first frame)."""
+        limits = self.cfg["images"]
+        target = self.root / (sha + media.VIDEO_FORMATS[fmt])
+        existed = target.is_file()
+        if not existed:
+            atomic_write_bytes(target, data)
+        try:
+            facts = media.probe(self.cfg, target, fmt)
+            side = int(limits["max_dimension"])
+            if facts["width"] > side or facts["height"] > side:
+                raise InvalidImage(f"video is {facts['width']}x{facts['height']}; the limit is "
+                                   f"{side}px per side")
+            if facts["duration"] <= 0:
+                raise InvalidImage("video has no duration")
+            first = media.decode(self.cfg, target, fmt, fps=1, max_dimension=256, max_frames=1,
+                                 size=(facts["width"], facts["height"]))[0]
+        except (media.MediaError, InvalidImage) as exc:
+            if not existed:
+                target.unlink(missing_ok=True)
+            raise InvalidImage(f"{fmt} video: {exc}") from exc
+        return facts, first
+
     def _expired(self, item: dict) -> bool:
         days = int(self.cfg["cache"]["expiry_days"])
         try:
@@ -170,7 +203,7 @@ class ImageCache:
         if policy.offline:
             raise OfflineError(f"offline mode is on and {url} is absent from the cache")
         try:
-            result = fetch(url, policy, accept="image/png,image/jpeg,image/webp,image/gif")
+            result = fetch(url, policy, accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm")
         except FetchError:
             if cached and not refresh:  # an expired copy beats a failed refresh
                 return dict(cached, cached=True, stale=True, similar_to=[])

@@ -104,6 +104,7 @@ tests/                     pytest suite, live tests, evaluation prompts
 | jsonschema | Plan and registry validation | MIT |
 | fontTools | Glyph coverage lookup | MIT |
 | Playwright (optional) | Browser provider | Apache-2.0 |
+| ffmpeg (optional) | Video sources, clips, palette GIF, MP4 output | LGPL/GPL, separate program |
 
 Bundled fonts (SIL Open Font License 1.1, texts in `assets/fonts/`): Anton,
 Lato, Comic Neue, PT Serif.
@@ -123,6 +124,11 @@ boxes, no bundled images). No code was copied from it.
 - Timeouts, bounded retries, `Retry-After` handling, a download size limit.
 - File signatures decide the format: JPEG, PNG, GIF and WebP. SVG and anything
   else is refused. Decoded size is capped before pixels are allocated.
+- MP4 and WebM are accepted only when ffmpeg is available. ffmpeg runs with a
+  fixed demuxer, the `file,pipe` protocol whitelist and a time limit. The
+  Docker backend adds `--network none`, a read-only root, no capabilities, the
+  caller's uid, the source mounted read-only and one temporary output folder.
+  The image is pinned by digest and pulled only by `meme.py setup ffmpeg`.
 - Output images are re-encoded from pixels and carry no source metadata.
 - Captions reach the renderer through JSON files, never through shell text.
 - Writes are atomic; output names are claimed with exclusive creation.
@@ -150,6 +156,19 @@ its own `MEME_MAKER_HOME`.
 and unacceptable template choices. Judge them by reading Claude's choice and
 viewing the image; a file being produced is insufficient evidence of success.
 
+## Animated output
+
+`render --animated` draws the captions on every frame. Pillow alone handles GIF
+and WebP sources and writes GIF or WebP. ffmpeg adds MP4 and WebM sources,
+`--clip`, smaller palette-optimised GIFs and MP4 output. `animation.backend`
+selects it: `auto` uses `ffmpeg` on PATH, then the Docker image in
+`animation.docker_image` once `meme.py setup ffmpeg` has pulled it; `native`,
+`docker` and `none` force one choice. `meme.py context` shows the active backend.
+Caption fitting, drawing and validation run in Pillow on every backend.
+
+Measured on a 400 px, 44-frame source: Pillow GIF 1.5 MB, ffmpeg GIF 1.0 MB,
+MP4 0.12 MB; about one second per render natively and four through Docker.
+
 ## Reproducibility
 
 Each image gets a sidecar (`<image>.json`) with the plan, source hash and
@@ -161,8 +180,13 @@ font files, Pillow and FreeType versions. `--no-metadata` or
 
 ## Limitations
 
-- Static images only. Animated GIFs are detected; a single frame is used only
-  after the user agrees.
+- Animated output is opt-in (`--animated`). The clipboard holds one frame, so
+  the gallery copies a still for GIF and WebP and the path for MP4; dragging
+  the image out of the page keeps the motion.
+- GIF output has 256 colours per frame; lettering over video shows light
+  fringing. Animated results are capped at `animation.max_dimension` (640 px).
+- Byte-identical regeneration of animated results needs the same ffmpeg
+  version and backend.
 - No rotated or curved text.
 - No colour emoji, no complex-script shaping, no right-to-left layout.
 - One font per caption.
@@ -175,8 +199,8 @@ font files, Pillow and FreeType versions. `--no-metadata` or
 - Discovery quality depends on the web tools present in the Claude session.
 
 Evaluated and left out: OCR for detecting old captions, face detection, local
-semantic search (the registry is small enough to read whole), contact sheets,
-animated output.
+semantic search (the registry is small enough to read whole), captions that
+change over time, audio.
 
 ## Troubleshooting
 
