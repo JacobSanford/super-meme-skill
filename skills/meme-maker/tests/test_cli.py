@@ -48,7 +48,21 @@ def test_verbatim_text_preservation(cli, image_file, texts, tmp_path):
     assert "$" not in Path(result["output"]).name and "`" not in Path(result["output"]).name
 
 
-def test_duplicate_filenames_never_overwrite(cli, image_file, texts, tmp_path):
+def test_duplicate_filenames_never_overwrite(cli, image_file, texts, tmp_path, monkeypatch):
+    import datetime as real
+
+    from memelib import output
+
+    class FrozenClock(real.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 1, 2, 3, 4, 5, tzinfo=tz)
+
+    class FrozenModule:
+        datetime, date = FrozenClock, real.date
+
+    # Names carry the time to the second; a fixed clock makes all three collide.
+    monkeypatch.setattr(output, "dt", FrozenModule)
     out, image, t = tmp_path / "o", image_file(), texts({"top": "same words"})
     first = render(cli, image, t, out)[1]["output"]
     original = Path(first).read_bytes()
